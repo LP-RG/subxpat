@@ -13,6 +13,7 @@ Date: 2026-11-10
   Minor Features:
     - Added a class for csv formatting. (#213)
     - Added more multipliers verilogs. (#213)
+    - Added the 20 combinational EPFL benchmarks under `benchmarks/epfl/`, with a script that verifies them against the pinned upstream commit or re-stages them. (#144)
   Major Changes:
     - Completely revised the Timer module and how it works. (#213)
     - Completely revised the argument parsing for Specifications; now more centralised and automated. (#213)
