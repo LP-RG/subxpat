@@ -10,7 +10,7 @@ Details on template logic can be found on [arXiv][arXiv-shared].
 
 SubXPAT has been developed for a **Linux** environment and requires the following dependencies:
 
-- [Python] (version 3.15 or higher)
+- [Python] (version 3.15)
 - [Yosys] (using apt: `sudo apt install yosys`)
 - [GraphViz] (needed when `pip` builds `pygraphviz` from source; the wheels ship the library themselves — on Debian that means `sudo apt install graphviz graphviz-dev`)
 - [OpenSTA] (using apt: `sudo apt install opensta`)
