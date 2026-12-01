@@ -11,7 +11,7 @@ from sxpat.graph import IOGraph
 from sxpat.graph.node import BoolVariable, BoolConstant, And, Not, Identity
 
 import bisect
-import itertools
+from itertools import chain as it_chain
 import re
 import aigverse.io as aig_io
 from aigverse.networks import NamedAig
@@ -87,15 +87,15 @@ class load_aiger:
 
         # group and order inputs/outputs
         g_inputs, g_outputs = cls.extract_inout(aig_obj, ports_order)
-        inputs_ids = list(itertools.chain.from_iterable(indexes for _, indexes in sorted(g_inputs.items())))
-        outputs_ids = list(itertools.chain.from_iterable(indexes for _, indexes in sorted(g_outputs.items())))
+        inputs_ids = list(it_chain.from_iterable(indexes for _, indexes in g_inputs.items()))
+        outputs_ids = list(it_chain.from_iterable(indexes for _, indexes in g_outputs.items()))
 
         # construct all nodes
         # NOTE: if the aig gates are not in topological order (they should), this will raise an exception, which is ok
         nodes = dict[tuple[int, bool], AigValidNode]()
 
         # inputs
-        nodes.update(((i_id, False), BoolVariable(f'in{i}')) for i, i_id in enumerate(inputs_ids))
+        nodes.update(((i_id, False), BoolVariable(f'in{i}')) for (i, i_id) in enumerate(inputs_ids))
 
         # gates
         for gate in aig_obj.gates():
@@ -162,7 +162,7 @@ class load_aiger:
                 name = aig_obj.get_output_name(aig_p_index)
                 cls._insort_match(_outputs, name, aig_p_index)
 
-        except IndexError as e:
+        except IndexError:
             if 'aig_p_index' in locals():
                 raise cls.MissingAigerSymbolError(f'Primary output index={aig_p_index} does not have an associated symbol.')  # type: ignore
             else:
