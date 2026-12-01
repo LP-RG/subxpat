@@ -157,10 +157,19 @@ class SamplingLabeler:
 
         errors = [abs(r - b) for (r, b) in zip(self._reference_outputs, broken)]
         if not self.minimise:
-            return max(errors)
-        # the minimising variant mirrors the exact labelling: the smallest non-zero error
-        non_zero = [error for error in errors if error > 0]
-        return min(non_zero) if non_zero else 0
+            value = max(errors)
+        else:
+            # the minimising variant mirrors the exact labelling: the smallest non-zero error
+            non_zero = [error for error in errors if error > 0]
+            value = min(non_zero) if non_zero else 0
+        if value:
+            return value
+        # A label of 0 says "none of the sampled assignments saw a change", which is an artefact
+        # of sampling rather than a free break (the exact labelling would have found the error the
+        # samples missed). Report the largest possible error instead: 2**outputs - 1. A zero would
+        # otherwise become subgraph extraction's own budget, since mode 6 takes its threshold from
+        # the minimum weight in the circuit.
+        return (1 << len(self.current_graph.outputs_names)) - 1
 
 
 def fast_labeling(
