@@ -1,0 +1,5 @@
+{
+    "a": {"encoding": "twos_complement"},
+    "b": {"encoding": "twos_complement"},
+    "r": {"encoding": "twos_complement"}
+}
