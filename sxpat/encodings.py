@@ -1,12 +1,14 @@
-from typing import Dict, Sequence, Tuple
+from typing import Dict, Mapping, Sequence, Tuple
 
 import collections
+import dataclasses as dc
 import enum
 import json
 import os
+import re
 
 
-__all__ = ['Encoding', 'read_encodings']
+__all__ = ['Encoding', 'Port', 'read_encodings', 'group_ports']
 
 
 class Encoding(enum.Enum):
@@ -30,6 +32,16 @@ class Encoding(enum.Enum):
         return sum(w for (w, b) in zip(self.weights(len(bits)), bits) if b)
 
 
+@dc.dataclass(frozen=True)
+class Port:
+    name: str
+    bits: Tuple[str, ...]  # graph names, LSB first (eg. in0, in1, in2, in3)
+    encoding: Encoding
+
+    def value_of(self, bits: Sequence[bool]) -> int:
+        return self.encoding.value_of(bits)
+
+
 def read_encodings(verilog_path: str) -> Dict[str, Encoding]:
     """
         Read the encoding of each port from the `.meta` file next to the benchmark,
@@ -48,3 +60,28 @@ def read_encodings(verilog_path: str) -> Dict[str, Encoding]:
                 encodings[port] = Encoding(description['encoding'])
 
     return encodings
+
+
+_BIT_PATTERN = re.compile(r'^\\?(\w+)(?:\[(\d+)\])?$')
+
+
+def group_ports(labels: Mapping[str, str], encodings: Mapping[str, Encoding]) -> Tuple[Port, ...]:
+    """
+        Group the bits of the circuit into ports, using the labels returned by
+        `synthesize_verilog_to_notand_gate_level` (eg. `\\a[0]` -> `in0`).
+
+        @authors: Vishal Rakhecha
+    """
+
+    bits: Dict[str, Dict[int, str]] = collections.defaultdict(dict)
+    for (yosys_name, label) in labels.items():
+        (port, index) = _BIT_PATTERN.match(yosys_name).groups()
+        bits[port][int(index or 0)] = label
+
+    if (unknown := set(encodings) - set(bits)):
+        raise ValueError(f'The .meta file describes {sorted(unknown)}, but the circuit only has ports {list(bits)}.')
+
+    return tuple(
+        Port(port, tuple(port_bits[i] for i in sorted(port_bits)), encodings.get(port, Encoding.UNSIGNED))
+        for (port, port_bits) in bits.items()
+    )

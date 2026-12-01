@@ -57,10 +57,10 @@ class synthesize_verilog_to_notand_gate_level:
         )
 
         # post-processing
-        cls._rename_variables(output_path, output_path)
+        return cls._rename_variables(output_path, output_path)
 
     @classmethod
-    def _rename_variables(cls, input_path: str, output_path: str):
+    def _rename_variables(cls, input_path: str, output_path: str) -> Dict[str, str]:
         with open(input_path, 'r+') as _f:
             verilog = _f.read()
             lines = verilog.split(';')
@@ -80,6 +80,9 @@ class synthesize_verilog_to_notand_gate_level:
         lines = cls._relabel_variables(verilog.split('\n'), new_labels)
 
         FS.writefile(output_path, lines=(f'{l}\n' for l in lines), overwrite=True)
+
+        # eg. \a[0] -> in0, \r[0] -> out0 (used to know which bits form each port)
+        return new_labels
 
     @classmethod
     def _extract_inputs_outputs(cls, verilog_lines: List[str], port_list: Iterable[str]):
