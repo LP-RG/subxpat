@@ -11,10 +11,11 @@ from sxpat.graph.graph import PGraph, SGraph, IOGraph
 from sxpat.graph.node import Extras, Node
 from sxpat.error_iter import ErrorIterator
 from sxpat.conf_explorer import ConfigurationExploration
-from sxpat.newag import load_circuit_from_verilog
+from sxpat.newag import load_circuit_from_verilog, load_ports_from_verilog
+from sxpat.encodings import output_weights as get_output_weights
 from sxpat.converting.legacy import iograph_to_sgraph, iograph_with_weights
 
-from sxpat.specifications import Specifications, TemplateType, ErrorPartitioningType, SlashType
+from sxpat.specifications import Specifications, TemplateType, ErrorPartitioningType, SlashType, EncodingType
 
 from sxpat.constants.misc import UNKNOWN, SAT
 
@@ -36,7 +37,7 @@ from sxpat.subgraph_extractions.legacy import *
 from sxpat.subgraph_extractions.manual import extract
 
 from sxpat.solvers import get_specialized as get_solver
-from sxpat.solvers import Z3DirectBitVecSolver
+from sxpat.solvers import Z3DirectBitVecSolver, Z3DirectIntSolver
 
 from sxpat.converting import set_bool_constants, prevent_assignment
 from sxpat.converting import VerilogExporter
@@ -48,6 +49,8 @@ from sxpat.slash_inputs import remove_inputs
 
 def explore_grid(specs_obj: Specifications):
     # initial setup
+    # read the port encodings now: the .meta file is next to the original benchmark, not next to the copies
+    ports = load_ports_from_verilog(specs_obj.exact_benchmark, specs_obj.path.run)
     # store circuits
     FS.copy(specs_obj.exact_benchmark, tmp := FS.joinpath(specs_obj.path.run.verilog, 'origin.v'))
     specs_obj.exact_benchmark = tmp
@@ -57,6 +60,15 @@ def explore_grid(specs_obj: Specifications):
     exact_graph = load_circuit_from_verilog(specs_obj.exact_benchmark, specs_obj.path.run)
     exact_circuit_metrics = MetricsEstimator.estimate_metrics(
         specs_obj.path.synthesis, specs_obj.exact_benchmark, specs_obj.path.run.temporary)
+
+    # weights of the outputs (None if unsigned, which keeps the original behaviour)
+    output_weights = get_output_weights(ports, exact_graph.outputs_names)
+    if output_weights is None:
+        distance = AbsoluteDifferenceOfInteger
+    else:
+        check_encoded_outputs_support(specs_obj)
+        distance = AbsoluteDifferenceOfEncodedInteger.with_weights(output_weights)
+        pprint.info1(f'output weights: {output_weights}')
 
     #
     all_generated_circuits_data = [
@@ -247,7 +259,7 @@ def explore_grid(specs_obj: Specifications):
             with _timer_define:
                 base_question = exists_parameters.not_above_threshold_forall_inputs(
                     current_graph, param_circ,
-                    AbsoluteDifferenceOfInteger, specs_obj.et,
+                    distance, specs_obj.et,
                 )
             # logging
             specs_obj.stats_storage.stage(grid_phase_definition_time=_timer_define.total())
@@ -326,8 +338,8 @@ def explore_grid(specs_obj: Specifications):
                 # compute errors relative to origin and previous
                 with _timer_verification:
                     errors = CircuitRelativeErrors(
-                        error_evaluation(exact_graph, cur_graph, specs_obj),
-                        error_evaluation(current_graph, cur_graph, specs_obj),
+                        error_evaluation(exact_graph, cur_graph, specs_obj, output_weights),
+                        error_evaluation(current_graph, cur_graph, specs_obj, output_weights),
                     )
 
                 #
@@ -429,11 +441,13 @@ def synthesize_approximation(
     )
 
 
-def error_evaluation(reference_circuit: IOGraph, current_circuit: IOGraph, specs_obj: Specifications) -> int:
+def error_evaluation(reference_circuit: IOGraph, current_circuit: IOGraph, specs_obj: Specifications,
+                     output_weights: Optional[tuple[int, ...]] = None) -> int:
     # define error evaluation question
-    p_graph, c_graph = MaxDistanceEvaluation.define(current_circuit)
-    # solve error evaluation question
-    status, model = Z3DirectBitVecSolver.solve((reference_circuit, p_graph, c_graph), specs_obj)
+    p_graph, c_graph = MaxDistanceEvaluation.define(current_circuit, output_weights)
+    # solve error evaluation question (negative weights need integers, bit-vectors are unsigned)
+    solver = Z3DirectBitVecSolver if output_weights is None else Z3DirectIntSolver
+    status, model = solver.solve((reference_circuit, p_graph, c_graph), specs_obj)
 
     #
     assert status == SAT
@@ -441,6 +455,22 @@ def error_evaluation(reference_circuit: IOGraph, current_circuit: IOGraph, specs
 
     # return the only value (the absolute distance between the two circuits)
     return next(iter(model.values()))
+
+
+def check_encoded_outputs_support(specs_obj: Specifications):
+    """
+        Outputs that are not unsigned are only handled by some parts of the code so far.
+
+        @authors: Vishal Rakhecha
+    """
+
+    # the bit-vector encodings compare unsigned, the shared template and the input slash define their own unsigned errors
+    if specs_obj.encoding is not EncodingType.Z3_DIRECT_INTEGER:
+        raise NotImplementedError(f'Outputs that are not unsigned require `--encoding {EncodingType.Z3_DIRECT_INTEGER.value}`.')
+    if specs_obj.template is not TemplateType.NON_SHARED:
+        raise NotImplementedError(f'Outputs that are not unsigned require `--template {TemplateType.NON_SHARED.value}`.')
+    if specs_obj.slash is SlashType.SLASH_INPUT_ITERATIVE:
+        raise NotImplementedError(f'Outputs that are not unsigned are not supported with `--slash {SlashType.SLASH_INPUT_ITERATIVE.value}`.')
 
 
 def update_context(specs_obj: Specifications, lpp: int, ppo: int):

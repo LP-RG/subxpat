@@ -14,5 +14,6 @@ from .DistanceSpecification import DistanceSpecification
 # implementations
 from .AbsoluteDifferenceOfInteger import AbsoluteDifferenceOfInteger
 from .AbsoluteDifferenceOfWeightedSum import AbsoluteDifferenceOfWeightedSum
+from .AbsoluteDifferenceOfEncodedInteger import AbsoluteDifferenceOfEncodedInteger
 from .HammingDistance import HammingDistance
 from .WeightedHammingDistance import WeightedHammingDistance

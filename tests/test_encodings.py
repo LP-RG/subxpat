@@ -4,7 +4,7 @@ import os
 import tempfile
 import unittest
 
-from sxpat.encodings import Encoding, group_ports, read_encodings
+from sxpat.encodings import Encoding, Port, group_ports, output_weights, read_encodings
 from sxpat.utils.formats.verilog import synthesize_verilog_to_notand_gate_level
 
 
@@ -70,6 +70,28 @@ class TestPorts(unittest.TestCase):
     def test_unknown_port_in_meta(self):
         with self.assertRaises(ValueError):
             group_ports(self.labels(), {'x': Encoding.TWOS_COMPLEMENT})
+
+
+class TestOutputWeights(unittest.TestCase):
+
+    A = Port('a', ('in0', 'in1'), Encoding.TWOS_COMPLEMENT)
+    R = Port('r', ('out0', 'out1', 'out2'), Encoding.TWOS_COMPLEMENT)
+    R_UNSIGNED = Port('r', ('out0', 'out1', 'out2'), Encoding.UNSIGNED)
+    S = Port('s', ('out3',), Encoding.UNSIGNED)
+
+    def test_unsigned_outputs_keep_the_old_behaviour(self):
+        # signed inputs don't matter for the error, only the outputs do
+        self.assertIsNone(output_weights((self.A, self.R_UNSIGNED, self.S), ('out0', 'out1', 'out2', 'out3')))
+
+    def test_signed_output(self):
+        self.assertEqual(output_weights((self.A, self.R), ('out0', 'out1', 'out2')), (1, 2, -4))
+
+    def test_follows_the_order_of_the_graph(self):
+        self.assertEqual(output_weights((self.A, self.R), ('out2', 'out0', 'out1')), (-4, 1, 2))
+
+    def test_several_output_ports_must_be_unsigned(self):
+        with self.assertRaises(NotImplementedError):
+            output_weights((self.R, self.S), ('out0', 'out1', 'out2', 'out3'))
 
 
 if __name__ == '__main__':

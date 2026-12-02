@@ -1,4 +1,4 @@
-from typing import Dict, Mapping, Sequence, Tuple
+from typing import Dict, Mapping, Optional, Sequence, Tuple
 
 import collections
 import dataclasses as dc
@@ -8,7 +8,7 @@ import os
 import re
 
 
-__all__ = ['Encoding', 'Port', 'read_encodings', 'group_ports']
+__all__ = ['Encoding', 'Port', 'read_encodings', 'group_ports', 'output_weights']
 
 
 class Encoding(enum.Enum):
@@ -37,6 +37,10 @@ class Port:
     name: str
     bits: Tuple[str, ...]  # graph names, LSB first (eg. in0, in1, in2, in3)
     encoding: Encoding
+
+    @property
+    def is_output(self) -> bool:
+        return self.bits[0].startswith('out')
 
     def value_of(self, bits: Sequence[bool]) -> int:
         return self.encoding.value_of(bits)
@@ -85,3 +89,25 @@ def group_ports(labels: Mapping[str, str], encodings: Mapping[str, Encoding]) ->
         Port(port, tuple(port_bits[i] for i in sorted(port_bits)), encodings.get(port, Encoding.UNSIGNED))
         for (port, port_bits) in bits.items()
     )
+
+
+def output_weights(ports: Sequence[Port], outputs_names: Sequence[str]) -> Optional[Tuple[int, ...]]:
+    """
+        The weight of each circuit output, in the order of `outputs_names`.
+        Returns None if all outputs are unsigned: they are then read as one unsigned integer, as before.
+
+        @authors: Vishal Rakhecha
+    """
+
+    outputs = [p for p in ports if p.is_output]
+    if all(p.encoding is Encoding.UNSIGNED for p in outputs):
+        return None
+
+    # with several output ports the error is computed on all outputs as one number,
+    # which only makes sense if they are all unsigned
+    if len(outputs) > 1:
+        raise NotImplementedError(f'Several output ports ({[p.name for p in outputs]}) are only supported if all of them are unsigned.')
+
+    (port,) = outputs
+    weight_of = dict(zip(port.bits, port.encoding.weights(len(port.bits))))
+    return tuple(weight_of[name] for name in outputs_names)

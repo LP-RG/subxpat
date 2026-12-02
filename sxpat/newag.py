@@ -1,4 +1,4 @@
-from typing import ClassVar
+from typing import ClassVar, Tuple
 
 from sxpat.graph.graph import SGraph
 from sxpat.graph.node import And, BoolConstant, Extras, Node, Not
@@ -11,6 +11,7 @@ from sxpat.utils.names import extract_name
 from sxpat.utils.formats.dot import load_yosys_dot
 from sxpat.utils.formats.verilog import synthesize_verilog_to_notand_gate_level, convert_verilog_to_dot
 from sxpat.converting.legacy import iograph_from_digraph
+from sxpat.encodings import Port, group_ports, read_encodings
 
 
 def load_circuit_from_yosysdot(circuit_dot_path: str):
@@ -46,6 +47,20 @@ def load_circuit_from_verilog(circuit_verilog_path: str, run_paths: Paths.RunFil
 
     #
     return load_circuit_from_notand_verilog(tmp_v, run_paths)
+
+
+def load_ports_from_verilog(circuit_verilog_path: str, run_paths: Paths.RunFiles) -> Tuple[Port, ...]:
+    """
+        The ports of the circuit, with their bits and their encoding (from the `.meta` file next to the circuit, if any).
+
+        @authors: Vishal Rakhecha
+    """
+
+    labels = synthesize_verilog_to_notand_gate_level(
+        circuit_verilog_path,
+        path_join(run_paths.temporary, f'{extract_name(circuit_verilog_path)}_ports.v'),
+    )
+    return group_ports(labels, read_encodings(circuit_verilog_path))
 
 
 class _Node(Node, Extras): ...
