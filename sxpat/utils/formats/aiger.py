@@ -36,35 +36,35 @@ def verilog_to_aiger(
     output_aiger_path: str,
 ) -> None:
     """
-    Convert the given verilog into an optimised aiger file and the relative symbols map.
+    Convert the given circuit in verilog format into a netlist in aiger format (with relative symbols map).
 
     :authors: Ilia Zeller, Marco Biasion
     """
 
-    # synthesize to gate level
     yosys_command = dedent(f"""
         read_verilog {input_verilog_path};
 
-        # flattening
-        synth -flatten;
-        opt -purge;
+        # prepare base netlist
+        synth -flatten -noabc;
+        opt_clean -purge;
 
         # prepare aig nodes
         abc -g AND,NAND,ANDNOT,ORNOT; # aig-targeted gates
-        opt -purge;
-        aigmap;
+        opt_clean -purge;
 
-        #
+        # map to aiger and export
+        aigmap;
         write_aiger -symbols {output_aiger_path};
     """)
 
-    yosys_exe = require_tool('yosys')
     process = subprocess.run(
-        [yosys_exe, '-p', yosys_command],
+        [require_tool('yosys')],
+        input=yosys_command,
         capture_output=True,
+        text=True,
     )
     if process.returncode != 0:  # TODO: improve error
-        raise RuntimeError(f"ERROR!!! yosys cannot do its pass on file {input_verilog_path}\n{process.stderr.decode()}")
+        raise RuntimeError(f"ERROR!!! yosys cannot do its pass on file {input_verilog_path}\n{process.stderr}")
 
 
 class load_aiger:
@@ -147,8 +147,8 @@ class load_aiger:
 
         :authors: Marco Biasion, Ilia Zeller
         """
-        try:
 
+        try:
             # group ordered inputs
             _inputs = defaultdict[str, list[tuple[int, int]]](list)  # {name: [(index, aig_index)]}
             for pi in aig_obj.pis():
