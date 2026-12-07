@@ -13,15 +13,15 @@ Date: 2026-11-10
     - Added a run log (`run.log`) in the run folder, holding everything the run reports (INFO, or DEBUG with `--debug`), and moved every message of the system onto it through `sxpat.utils.log`; the terminal now shows the warnings and errors, one line per step with its time, a progress line for the step that is running, and the results. Colour is emitted only when the destination supports it. (#187)
   Minor Features:
     - Added a class for csv formatting. (#213)
-    - Added `run_stats.csv` columns `synthesis_time`, and a `synthesis` / `slash` line with the time of each step on the terminal. (#187)
+    - Added the `run_stats.csv` column `synthesis_time`. (#187)
     - Added more multipliers verilogs. (#213)
   Major Changes:
     - `--debug` now takes an optional level (`--debug` alone is `--debug=1`) and selects how much debug output the run log holds, instead of being a flag. (#187)
     - Completely revised the Timer module and how it works. (#213)
     - Completely revised the argument parsing for Specifications; now more centralised and automated. (#213)
   Minor Changes:
-    - Renamed the `run_stats.csv` columns `annotated_graphs_initialization_time` and `erroreval_annotated_graphs_initialization_time` to `circuit_initialization_time` and `erroreval_circuit_initialization_time`, since annotated graphs no longer exist. (#187)
-    - Removed `sxpat/utils/print.py` and its `colorama` colouring, superseded by the logger. (#187)
+    - Renamed the `run_stats.csv` columns `annotated_graphs_initialization_time` and `erroreval_annotated_graphs_initialization_time` to `circuit_initialization_time` and `erroreval_circuit_initialization_time`, matching the circuit-initialization step they time. (#187)
+    - Removed `sxpat/utils/print.py` and the `colorama` dependency it existed for, superseded by the logger. (#187)
     - `yosys`, `sta` and `cqesto` are now looked up in `.deps/bin` and then on the PATH, from every call site, and a missing executable raises an actionable error instead of a `FileNotFoundError`. (#85)
     - `make setup macos` and `make setup all` now verify the toolchain and fail when `yosys` or `sta` is missing or does not run. (#85)
     - `make py_init` recreates `.venv` when it was created by a different major.minor python version. (#85)

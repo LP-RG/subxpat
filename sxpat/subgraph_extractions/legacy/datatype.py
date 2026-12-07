@@ -666,8 +666,8 @@ def find_subgraph_output_nodes_ascendant(
             if n.startswith("g")
         ]
 
-    log.debug(f'{circuit.outputs_names}')
-    log.debug(f'{specs.out_node} {gate_ancestors}')
+    log.debug('%s', circuit.outputs_names)
+    log.debug('%s %s', specs.out_node, gate_ancestors)
     setup = _setup_output_ancestor_problem(
         circuit,
         specs,

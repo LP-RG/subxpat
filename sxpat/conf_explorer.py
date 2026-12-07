@@ -64,7 +64,6 @@ class Shared_Exploration(BiDimDomBase):
         super().__init__()
         self._iter = self.__iterator(max_pit, subgraph_outputs_count)
 
-        import sys
         log.warning('the `shared` exploration may have issues.')
 
     @classmethod

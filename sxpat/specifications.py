@@ -145,8 +145,8 @@ class Paths:
     synthesis: Synthesis
     tools: Tools
 
-    def __init__(self, output_base: str, run_id: str, cell_library: str, qbf_solver: str, keep_temporary: int) -> None:
-        object.__setattr__(self, 'run', self.RunFiles(run_id, output_base, keep_temporary))
+    def __init__(self, output_base: str, run_id: str, cell_library: str, qbf_solver: str, debug: int) -> None:
+        object.__setattr__(self, 'run', self.RunFiles(run_id, output_base, debug))
         object.__setattr__(self, 'synthesis', self.Synthesis(cell_library))
         object.__setattr__(self, 'tools', self.Tools(qbf_solver))
 
@@ -549,7 +549,7 @@ class Specifications:
             'argument': {
                 'args': ['--debug'],
                 'nargs': '?', 'const': 1, 'type': int,
-                'help': 'How much debug output to write to the run log (--debug alone is --debug=1, 0 disables it)',
+                'help': 'How much debug output to write to the run log (--debug alone is --debug=1, 0 disables it; write --debug=N when other arguments follow)',
                 'group': 'Miscellaneous',
             }
         },

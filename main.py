@@ -35,6 +35,7 @@ def main():
         # run the exploration
         results = explore_grid(specs_obj)
         # print results for each relevance of metrics
+        log.set_context()
         print_results(results)
 
         # if no exception

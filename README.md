@@ -148,7 +148,7 @@ Here are all the parameters with their arguments and descriptions:
 | `--cell-library`                              | `path` to lib file                      | `config/gscl45nm.lib`              | The cell library file to use in the metrics estimation                 |
 | `--qbf-solver`                                    | `name` or `path`                        | `cqesto`                           | The QBF solver to run, as installed by `make install <solver>`          |
 | `--archive`                                   |                                         |                                    | If the generated files should be archived at the end of the execution  |
-| `--debug`                                     | `int` >= 0                              | 0                                  | How much debug output to write to the run log (`--debug` alone is `--debug=1`) |
+| `--debug`                                     | `int` >= 0                              | 0                                  | How much debug output to write to the run log (`--debug` alone is `--debug=1`; write `--debug=N` when more arguments follow, since a bare `--debug` takes the next word as its value) |
 | `--timeout`                                   | `float` > 0                             | 10800 (3h)                         | The maximum time each cell is given to run (in seconds)                |
 | `--parallel`                                  |                                         |                                    | Run in parallel whenever possible                                      |
 | `--help` <br> `-h` `-?`                       |                                         |                                    | Show the help message and exit                                         |
@@ -168,7 +168,7 @@ for the step that is running (repainted in place on a terminal, and appended one
 when the output is redirected) and the tables of results; the full record of the run, including the
 per-cell outcome, is in `run.log`.
 
-If the `--debug` flag is used, more folders will be available:
+If `--debug` is used, more folders will be available:
 - `graphviz/`: the folder containing a visual representation of the selected subgraph of each iteration
 - `scripts/`: the folder containing generated solver scripts
 - `tmp/`: the folder containing other temporary or intermediate products

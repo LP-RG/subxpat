@@ -85,11 +85,9 @@ class Timer:
     """The time spent in total on all calls of a wrapped functions under this timer (in seconds)."""
 
     def __post_init__(self):
-        import logging
-        logging.getLogger(__name__).warning(
-            '%s is deprecated, use %s instead.',
-            self.__class__.__qualname__, Timer2.__qualname__,
-        )
+        # local import: the logger imports this module
+        from sxpat.utils.log import log
+        log.warning('%s is deprecated, use %s instead.', self.__class__.__qualname__, Timer2.__qualname__)
 
     def wrap(self, function: _C) -> _C:
         """

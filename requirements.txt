@@ -1,5 +1,4 @@
 bidict            == 0.24.1
-colorama          == 0.4.6
 networkx          == 3.7
 pygraphviz        == 2.0.4
 tabulate          == 0.10.0

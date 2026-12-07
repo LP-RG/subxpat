@@ -21,7 +21,9 @@ def extract(circuit: IOGraph, specs: Specifications) -> Sequence[str]:
 
     while True:
         # parse selected nodes
+        log.pause()
         selected_nodes = input('what nodes should be in the subgraph? write the names separated by spaces\n').split()
+        log.resume()
 
         # check nodes existance
         if not all(n in graph.nodes for n in selected_nodes):
@@ -39,7 +41,9 @@ def extract(circuit: IOGraph, specs: Specifications) -> Sequence[str]:
 
         # ask for confirmation
         while True:
+            log.pause()
             choice = input(f'is the selection correct? [y/n] ').upper()
+            log.resume()
             if choice in 'YN': break
         if choice == 'N': continue
 

@@ -436,7 +436,7 @@ def find_subgraph_sensitivity(circuit: IOGraph, specs: Specifications) -> List[s
         _edge * gates_weight[_id]  # TODO:marco: should this be If(_edge, ..., 0) ?
         for (_id, _edge) in z3_suboutput_edges.items()
     ]
-    log.debug(f'{_weighted_subout_edges} {sensitivity_threshold}')
+    log.debug('%s %s', _weighted_subout_edges, sensitivity_threshold)
     opt.add(Sum(_weighted_subout_edges) <= sensitivity_threshold)
 
     # generate function to maximize
@@ -688,7 +688,7 @@ def find_subgraph_feasible_soft(
             # print(f'{m = }')
             for t in m.decls():
                 if 'penalty' in str(t):
-                    log.debug(f'{t} = {m[t]}')
+                    log.debug('%s = %s', t, m[t])
                 if 'g' not in str(t):  # Look only the literals associate to the gates
                     continue
                 if is_true(m[t]):
@@ -707,7 +707,7 @@ def find_subgraph_feasible_soft(
             block_clause = [d() == True if m[d] else d() == False for d in m.decls() if 'g' in d.name()]
             opt.add(Not(And(block_clause)))
             current_penalty = m[penalty].as_long()
-            log.debug(f'{current_penalty}, {node_partition}')
+            log.debug('%s, %s', current_penalty, node_partition)
             all_partitions[count] = (current_penalty, node_partition)
         count -= 1
     # ================================================================
@@ -721,9 +721,9 @@ def find_subgraph_feasible_soft(
         )
 
         for par in sorted_partitions:
-            log.debug(f'{sorted_partitions[par] = }')
+            log.debug('sorted_partitions[%s] = %s', par, sorted_partitions[par])
         penalty, node_partition = next(iter(sorted_partitions.values()))
-        log.debug(f'{penalty, node_partition}')
+        log.debug('%s %s', penalty, node_partition)
 
     return [gate_dict[_i] for _i in node_partition]
 
@@ -878,7 +878,7 @@ def find_subgraph_feasible_soft_outputs(
         )
 
         for par in sorted_partitions:
-            log.debug(f'{sorted_partitions[par] = }')
+            log.debug('sorted_partitions[%s] = %s', par, sorted_partitions[par])
 
         first_key = next(iter(sorted_partitions))
         penalty_output, penalty_gate, node_partition = sorted_partitions.pop(first_key)
