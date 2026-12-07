@@ -5,6 +5,8 @@ import sys
 
 from typing import Optional
 
+from sxpat.utils.log import log
+
 
 PROJECT_ROOT = path.abspath(path.join(__file__, *[path.pardir] * 3))
 LOCAL_TOOLS_DIR = path.join(PROJECT_ROOT, '.deps', 'bin')
@@ -19,7 +21,7 @@ def find_tool(name: str) -> Optional[str]:
         if path.isfile(local) and os.access(local, os.X_OK): return local
         if path.lexists(local) and name not in _warned:
             _warned.add(name)
-            print(f'warning: {local} is not executable, falling back to the PATH', file=sys.stderr)
+            log.warning(f'{local} is not executable, falling back to the PATH')
     return shutil.which(name)
 
 

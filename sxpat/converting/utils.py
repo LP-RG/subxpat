@@ -6,7 +6,7 @@ import itertools as it
 
 from sxpat.graph import *
 from sxpat.graph.node import *
-from sxpat.utils.print import pprint
+from sxpat.utils.log import log
 
 
 __all__ = [
@@ -435,7 +435,7 @@ class crystallise:
             try:
                 crystallise = _crystalliser_for[type(node)]
             except KeyError as err:
-                pprint.error(f'No crystalliser for {type(node)} is implemented')
+                log.error(f'No crystalliser for {type(node)} is implemented')
                 raise err
 
             # get operands

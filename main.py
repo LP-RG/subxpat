@@ -10,12 +10,16 @@ def main():
     # > parse arguments and prepare specifications
     from sxpat.specifications import Specifications
     specs_obj = Specifications.parse_args()
-    print('id:', specs_obj.run_id)
-    print('directory:', specs_obj.path.run.base_folder)
 
     # > create wanted directories
     from sxpat.utils.filesystem import FS
     for _dir in specs_obj.path.run.folders: FS.mkdir(_dir)
+
+    # > prepare logging, once the run folder (and the log inside it) exists
+    from sxpat.utils.log import log
+    log.configure(specs_obj.path.run.run_log, debug=specs_obj.debug)
+    log.result(f'id: {specs_obj.run_id}')
+    log.result(f'directory: {specs_obj.path.run.base_folder}')
 
     # > prepare storage
     from sxpat.utils.storage import LiveStorage, AppendStorage
@@ -39,6 +43,8 @@ def main():
     except BaseException as ex:
         # if exception
         specs_obj.details_storage.add(exception=repr(ex))
+        # leave the live line on screen, marked, so that the traceback starts below it
+        log.close(marker='interrupted' if isinstance(ex, KeyboardInterrupt) else 'failed')
         raise ex
 
     finally:
@@ -49,6 +55,9 @@ def main():
         # gracefully close storages
         specs_obj.stats_storage.close()
         specs_obj.details_storage.close()
+
+        # stop rendering the progress line (idempotent)
+        log.close()
 
     # > remove temporary files
     if not specs_obj.debug: FS.rmdir(specs_obj.path.run.temporary, True)

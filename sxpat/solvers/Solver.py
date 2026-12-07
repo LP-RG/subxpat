@@ -8,7 +8,7 @@ from sxpat.specifications import Specifications
 from sxpat.utils.decorators import make_utility_class
 
 from sxpat.constants import SolverConstants as SC
-from sxpat.utils.print import pprint
+from sxpat.utils.log import log
 
 
 __all__ = [
@@ -124,8 +124,8 @@ class Solver(metaclass=ABCMeta):
         """
         Solve a forall quantified (non optimization) problem.
         """
-        pprint.warning(
-            '[WARNING] using default (iterative) implementation'
+        log.warning(
+            'using default (iterative) implementation'
             f' for {cls.__qualname__}.solve_forall(...)'
         )
         return cls._solve_forall(graphs, specifications, forall_target)
@@ -138,8 +138,8 @@ class Solver(metaclass=ABCMeta):
         """
         Solve an optimization (not forall quantified) problem.
         """
-        pprint.warning(
-            '[WARNING] using default (iterative) implementation'
+        log.warning(
+            'using default (iterative) implementation'
             f' for {cls.__qualname__}.solve_optimize(...)'
         )
         return cls._solve_optimize_forall_iterative(graphs, specifications, optimize_target, None)
@@ -153,8 +153,8 @@ class Solver(metaclass=ABCMeta):
         """
         Solve an optimization and forall quantified problem.
         """
-        pprint.warning(
-            '[WARNING] using default (iterative) implementation'
+        log.warning(
+            'using default (iterative) implementation'
             f' for {cls.__qualname__}.solve_optimize_forall(...)'
         )
         return cls._solve_optimize_forall_iterative(graphs, specifications, optimize_target, forall_target)

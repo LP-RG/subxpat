@@ -1,6 +1,8 @@
 from typing import Iterator, Protocol
 from abc import abstractmethod
 
+from sxpat.utils.log import log
+
 
 class ConfigurationExploration[T](Protocol):
     @abstractmethod
@@ -63,7 +65,7 @@ class Shared_Exploration(BiDimDomBase):
         self._iter = self.__iterator(max_pit, subgraph_outputs_count)
 
         import sys
-        print('[WARNING] the `shared` exploration may have issues.', file=sys.stderr)
+        log.warning('the `shared` exploration may have issues.')
 
     @classmethod
     def __iterator(cls, max_pit: int, subgraph_outputs_count: int) -> Iterator[tuple[int, int]]:

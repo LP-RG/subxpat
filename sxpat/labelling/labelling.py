@@ -15,6 +15,7 @@ from sxpat.utils.futures import ThreadPoolExecutor
 from sxpat.graph import IOGraph
 from sxpat.graph.node import BoolConstant, Node, And, Not, BoolVariable
 from sxpat.specifications import Specifications
+from sxpat.utils.log import log
 
 
 class Labelling:
@@ -98,12 +99,10 @@ class Labelling:
 
         #
         if self._minimise:
-            import sys
-            print(
-                '[WARNING] labelling with weight minimisation could produce wrong results.'
+            log.warning(
+                'labelling with weight minimisation could produce wrong results.'
                 ' In the current implementation no error is found sometimes,'
-                ' in those cases 1 is produced. (FURTHER ANALYSIS REQUIRED)',
-                file=sys.stdout
+                ' in those cases 1 is produced. (FURTHER ANALYSIS REQUIRED)'
             )
 
     @property
@@ -225,14 +224,27 @@ class Labelling:
                 if not isinstance(self.to_be_labelled[ancestor], BoolVariable):
                     nodes_to_label.add(ancestor)
 
-        # label nodes
+        # label nodes, reporting how many are done on the live line
+        total = len(nodes_to_label)
+        done = 0
+        progress_lock = Lock()
         weights: dict[str, int] = dict()
         if not parallelism or parallelism <= 1:
             for n in nodes_to_label:
                 weights[n] = self.label_node(n)
+                done += 1
+                log.progress(f'{done}/{total} nodes')
         else:
+            def _label(n: str) -> tuple[str, int]:
+                nonlocal done
+                value = self.label_node(n)
+                with progress_lock:
+                    done += 1
+                    log.progress(f'{done}/{total} nodes')
+                return (n, value)
+
             with ThreadPoolExecutor() as pool:
-                weights.update(pool.map(lambda n: (n, self.label_node(n)), nodes_to_label))
+                weights.update(pool.map(_label, nodes_to_label))
 
         return weights
 

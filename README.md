@@ -148,7 +148,7 @@ Here are all the parameters with their arguments and descriptions:
 | `--cell-library`                              | `path` to lib file                      | `config/gscl45nm.lib`              | The cell library file to use in the metrics estimation                 |
 | `--qbf-solver`                                    | `name` or `path`                        | `cqesto`                           | The QBF solver to run, as installed by `make install <solver>`          |
 | `--archive`                                   |                                         |                                    | If the generated files should be archived at the end of the execution  |
-| `--debug`                                     |                                         | 10800 (3h)                         | The maximum time each cell is given to run (in seconds)                |
+| `--debug`                                     | `int` >= 0                              | 0                                  | How much debug output to write to the run log (`--debug` alone is `--debug=1`) |
 | `--timeout`                                   | `float` > 0                             | 10800 (3h)                         | The maximum time each cell is given to run (in seconds)                |
 | `--parallel`                                  |                                         |                                    | Run in parallel whenever possible                                      |
 | `--help` <br> `-h` `-?`                       |                                         |                                    | Show the help message and exit                                         |
@@ -160,7 +160,13 @@ Once a command is finished executing, you can find the outputs in the `output/{#
 Inside the `output/{#ID}/` folder, the structure is as follow:
 - `run_details.csv`: the file containing the run specifications, such as arguments and global timings
 - `run_stats.csv`: the file containing details for every step of the execution
+- `run.log`: everything the run reports, at INFO level, or at DEBUG level with `--debug`
 - `verilog/`: the folder containing all generated circuits in Verilog format
+
+The terminal only shows the warnings and errors, one line per step with its time, a progress line
+for the step that is running (repainted in place on a terminal, and appended one line per change
+when the output is redirected) and the tables of results; the full record of the run, including the
+per-cell outcome, is in `run.log`.
 
 If the `--debug` flag is used, more folders will be available:
 - `graphviz/`: the folder containing a visual representation of the selected subgraph of each iteration

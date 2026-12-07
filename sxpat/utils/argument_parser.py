@@ -135,6 +135,9 @@ def add_dataclass_options[OT](
         if (_metavar := arg_metadata.get("metavar")) is not None:
             kwargs["metavar"] = _metavar
 
+        if (_const := arg_metadata.get("const")) is not None:
+            kwargs["const"] = _const
+
         if (_nargs := arg_metadata.get("nargs")) is not None:
             kwargs["nargs"] = _nargs
             if arg_metadata.get("type") is None:

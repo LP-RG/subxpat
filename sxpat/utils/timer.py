@@ -85,11 +85,10 @@ class Timer:
     """The time spent in total on all calls of a wrapped functions under this timer (in seconds)."""
 
     def __post_init__(self):
-        import sys
-        print(
-            f'[WARNING]: {self.__class__.__qualname__} is deprecated,'
-            f' use {Timer2.__qualname__} instead.',
-            file=sys.stderr,
+        import logging
+        logging.getLogger(__name__).warning(
+            '%s is deprecated, use %s instead.',
+            self.__class__.__qualname__, Timer2.__qualname__,
         )
 
     def wrap(self, function: _C) -> _C:

@@ -7,6 +7,8 @@ from sxpat.graph import IOGraph
 
 from sxpat.specifications import Specifications
 
+from sxpat.utils.log import log
+
 
 def extract(circuit: IOGraph, specs: Specifications) -> Sequence[str]:
     graph = circuit._inner
@@ -15,7 +17,7 @@ def extract(circuit: IOGraph, specs: Specifications) -> Sequence[str]:
 
     # show graph
     export(graph, before_path)
-    print(f'please open file "{before_path}" to view the graph.')
+    log.result(f'please open file "{before_path}" to view the graph.')
 
     while True:
         # parse selected nodes
@@ -23,17 +25,17 @@ def extract(circuit: IOGraph, specs: Specifications) -> Sequence[str]:
 
         # check nodes existance
         if not all(n in graph.nodes for n in selected_nodes):
-            print('some of the selected nodes are not present in the graph')
+            log.warning('some of the selected nodes are not present in the graph')
             continue
 
         # check convexity
         if not is_selection_convex(graph, selected_nodes):
-            print('the selected nodes do not form a convex subgraph')
+            log.warning('the selected nodes do not form a convex subgraph')
             continue
 
         # show resulting subgraph
         export(graph, after_path, selected_nodes)
-        print(f'please open file "{after_path}" to view the selection.')
+        log.result(f'please open file "{after_path}" to view the selection.')
 
         # ask for confirmation
         while True:

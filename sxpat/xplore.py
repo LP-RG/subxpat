@@ -22,7 +22,7 @@ from sxpat.utils.filesystem import FS
 from sxpat.utils.iterators import while_predicate
 from sxpat.utils.names import extract_name
 from sxpat.utils.timer import TimeRecorder, Timer2, DummyTimer
-from sxpat.utils.print import pprint
+from sxpat.utils.log import log
 
 from sxpat.metrics import MetricsEstimator
 
@@ -136,50 +136,47 @@ def explore_grid(specs_obj: Specifications):
             error_threshold=specs_obj.et,
             circuit_to_approximate=FS.relpath(specs_obj.current_benchmark, specs_obj.path.run.base_folder),
         )
-        pprint.info1(f'benchmark {specs_obj.current_benchmark}')
-        pprint.info1(f'iteration {specs_obj.iteration} with et {specs_obj.et}, available error {specs_obj.max_error}'
-                     if specs_obj.subxpat else
-                     f'Only one iteration with et {specs_obj.et}')
+        log.set_context(iteration=specs_obj.iteration, et=specs_obj.et)
+        log.info(f'benchmark {specs_obj.current_benchmark}')
+        log.info(f'iteration {specs_obj.iteration} with et {specs_obj.et}, available error {specs_obj.max_error}'
+                 if specs_obj.subxpat else
+                 f'Only one iteration with et {specs_obj.et}')
 
         # > grid step settings
 
         # import the graph
-        with Timer2.default() as _timer:
+        with log.step('circuit initialization') as _timer:
             current_graph = load_circuit_from_verilog(specs_obj.current_benchmark, specs_obj.path.run)
         # logging
-        specs_obj.stats_storage.stage(annotated_graphs_initialization_time=_timer.total())
-        print(f'annotated_graph_loading_time = {_timer.total()}')
+        specs_obj.stats_storage.stage(circuit_initialization_time=_timer.elapsed)
 
         # label graph
         if specs_obj.requires_labeling:
-            print('started labelling')
-
-            with Timer2.default() as _timer:
+            with log.step('labelling') as _timer:
                 weights = label_graph(current_graph, specs_obj)
                 for (i, n) in enumerate(current_graph.outputs_names):
                     weights[n] = 2 ** i
                 current_graph = iograph_with_weights(current_graph, weights)
 
             # logging
-            specs_obj.stats_storage.stage(labelling_time=_timer.total())
-            print(f'labelling_time = {_timer.total()}')
+            specs_obj.stats_storage.stage(labelling_time=_timer.elapsed)
 
         # extract subgraph
-        with Timer2.default() as _timer:
+        with log.step('subgraph extraction') as _timer:
             subgraph_nodes = extract_subgraph(current_graph, specs_obj)
             subgraph_is_available = len(subgraph_nodes) > 0
             current_graph = iograph_to_sgraph(current_graph, subgraph_nodes)
+            _timer.done(f'{len(current_graph.subgraph_nodes)} nodes')
         previous_graphs.append(current_graph)
         # logging
         specs_obj.stats_storage.stage(
-            subgraph_extraction_time=_timer.total(),
+            subgraph_extraction_time=_timer.elapsed,
             subgraph_nodes_count=len(current_graph.subgraph_nodes),
             subgraph_inputs_count=len(current_graph.subgraph_inputs),
             subgraph_outputs_count=len(current_graph.subgraph_outputs),
         )
-        print(f'subgraph_extraction_time = {_timer.total()}')
         # debug logging
-        if specs_obj.debug:
+        if log.debug_level > 0:
             from sxpat.newag import export_annotated_graph
             # construct path
             _path = FS.joinpath(specs_obj.path.run.graphviz, f'{extract_name(specs_obj.current_benchmark)}_subgraph.gv')
@@ -187,13 +184,13 @@ def explore_grid(specs_obj: Specifications):
             # export graph
             export_annotated_graph(current_graph, _path)
             specs_obj.stats_storage.stage(subgraph_dot=_p_path)
-            print(f'subgraph exported at {_path}')
+            log.debug(f'subgraph exported at {_path}')
 
         # guard: skip if no subgraph was found
         if not subgraph_is_available:
             erriter.give_feedback(error_to_previous=0)
             # logging
-            pprint.warning(f'No subgraph available.')
+            log.warning(f'No subgraph available.')
             specs_obj.stats_storage.commit()
             continue
 
@@ -206,12 +203,13 @@ def explore_grid(specs_obj: Specifications):
         ):
             erriter.give_feedback(error_to_previous=0)
             # logging
-            pprint.warning('The subgraph is equal to the previous one. Skipping iteration ...')
+            log.warning('The subgraph is equal to the previous one. Skipping iteration ...')
             specs_obj.stats_storage.commit()
             continue
 
         # explore the grid
-        pprint.info2(f'Grid ({specs_obj.grid_param_1} X {specs_obj.grid_param_2}) and et={specs_obj.et} exploration started...')
+        grid_name = f'grid {specs_obj.grid_param_1}x{specs_obj.grid_param_2}'
+        log.info(f'{grid_name} exploration started (et={specs_obj.et})')
         confexplorer = configuration_explorer_factory(
             specs_obj,
             len(current_graph.subgraph_inputs),
@@ -222,137 +220,152 @@ def explore_grid(specs_obj: Specifications):
             raise NotImplementedError('invalid error iteration')
 
         found_approximations: list[IOGraph] = []
-        for conf in confexplorer:
-            # TODO: will be removed on a complete generalisation of the exploration
-            lpp, ppo = conf
+        sat_conf: tuple[int, int] | None = None
+        sat_cell_time: float = 0.0
+        with log.step(grid_name) as _grid:
+            for conf in confexplorer:
+                # TODO: will be removed on a complete generalisation of the exploration
+                lpp, ppo = conf
 
-            timer_cell = Timer2.default().start()
-            print(f'Cell({conf}) at iteration {specs_obj.iteration}: ', end='')
+                with _grid.phase(f'cell {conf}', summarise=False):
+                    timer_cell = Timer2.default().start()
 
-            # > cell step settings
+                    # > cell step settings
 
-            # update the context
-            update_context(specs_obj, lpp, ppo)
-            # logging
-            specs_obj.stats_storage.stage(
-                cell_coord_0=lpp,
-                cell_coord_1=ppo,
-            )
+                    # update the context
+                    update_context(specs_obj, lpp, ppo)
+                    # logging
+                    specs_obj.stats_storage.stage(
+                        cell_coord_0=lpp,
+                        cell_coord_1=ppo,
+                    )
 
-            # define template (and relative constraints)
-            with Timer2.default() as _timer_define:
-                param_circ: PGraph
-                param_circ, *param_circ_constr = get_templater(specs_obj).define(current_graph, specs_obj)  # pyright: ignore[reportAssignmentType]
-            # define question
-            with _timer_define:
-                base_question = exists_parameters.not_above_threshold_forall_inputs(
-                    current_graph, param_circ,
-                    AbsoluteDifferenceOfInteger, specs_obj.et,
-                )
-            # logging
-            specs_obj.stats_storage.stage(grid_phase_definition_time=_timer_define.total())
+                    # define template (and relative constraints)
+                    with Timer2.default() as _timer_define:
+                        param_circ: PGraph
+                        param_circ, *param_circ_constr = get_templater(specs_obj).define(current_graph, specs_obj)  # pyright: ignore[reportAssignmentType]
+                    # define question
+                    with _timer_define:
+                        base_question = exists_parameters.not_above_threshold_forall_inputs(
+                            current_graph, param_circ,
+                            AbsoluteDifferenceOfInteger, specs_obj.et,
+                        )
+                    # logging
+                    specs_obj.stats_storage.stage(grid_phase_definition_time=_timer_define.total())
 
-            # prepare solver/question
-            _timer_solve = Timer2.default()
-            solve = get_solver(specs_obj).solve
-            question = [exact_graph, param_circ, *param_circ_constr, *base_question]
-            #
-            models = []
-            status = UNKNOWN
-            for i in range(specs_obj.wanted_models):
-                specs_obj.sub_iteration = f'ca{lpp}_cb{ppo}_m{i}'
+                    # prepare solver/question
+                    _timer_solve = Timer2.default()
+                    solve = get_solver(specs_obj).solve
+                    question = [exact_graph, param_circ, *param_circ_constr, *base_question]
+                    #
+                    models = []
+                    status = UNKNOWN
+                    for i in range(specs_obj.wanted_models):
+                        specs_obj.sub_iteration = f'ca{lpp}_cb{ppo}_m{i}'
 
-                # prevent parameters combination if any
-                if len(models) > 0: question.append(prevent_assignment(models[-1], i - 1))
+                        # prevent parameters combination if any
+                        if len(models) > 0: question.append(prevent_assignment(models[-1], i - 1))
 
-                # solve question
-                with _timer_solve:
-                    status, model = solve(question, specs_obj)
+                        # solve question
+                        with _timer_solve:
+                            status, model = solve(question, specs_obj)
 
-                # terminate if status is not sat, otherwise store the model
-                if status != SAT: break
-                models.append(model)
-            #
-            if len(models) > 0: status = SAT
-            # logging
-            timer_cell.stop()
-            specs_obj.stats_storage.stage(
-                grid_phase_solution_time=_timer_solve.total(),
-                status=status.upper(),
-                cell_time=timer_cell.total(),
-            )
+                        # terminate if status is not sat, otherwise store the model
+                        if status != SAT: break
+                        models.append(model)
+                    #
+                    if len(models) > 0: status = SAT
+                    # logging
+                    timer_cell.stop()
+                    specs_obj.stats_storage.stage(
+                        grid_phase_solution_time=_timer_solve.total(),
+                        status=status.upper(),
+                        cell_time=timer_cell.total(),
+                    )
 
-            # update exploration
-            confexplorer.give_result(conf, status)
+                    # update exploration
+                    confexplorer.give_result(conf, status)
 
-            # skip if no model found
-            if status != SAT:
-                # logging
-                pprint.warning(status.upper(), f'{timer_cell.total():.2f}s')
-                specs_obj.stats_storage.commit()
+                    # skip if no model found
+                    if status != SAT:
+                        # logging
+                        log.info(f'cell {conf} {status.upper()} {timer_cell.total():.2f}s')
+                        specs_obj.stats_storage.commit()
 
-            # otherwise verify all models and select best for next iteration
-            else:
-                pprint.success(f'{status.upper()} ({len(models)} models found)', f'{timer_cell.total():.2f}s')
+                    # otherwise verify all models and select best for next iteration
+                    else:
+                        sat_conf, sat_cell_time = conf, float(timer_cell.total() or 0.0)
+                        log.result(f'{status.upper()} at cell {conf} ({len(models)} models found) {sat_cell_time:.2f}s')
 
-                # store approximation
-                found_approximations.extend(
-                    set_bool_constants(param_circ, model, skip_missing=True)
-                    for model in models
-                )
-                # a circuit was found, stop grid exploration
-                break
+                        # store approximation
+                        found_approximations.extend(
+                            set_bool_constants(param_circ, model, skip_missing=True)
+                            for model in models
+                        )
+                        # a circuit was found, stop grid exploration
+                        break
+
+            if sat_conf is not None:
+                _grid.done(f'sat at {sat_conf}  cell {sat_cell_time:.2f}s')
 
         if len(found_approximations) > 0:
             # synthesise all found approximations
-            _synth_approximations = tuple(
-                synthesize_approximation(approx_circuit, specs_obj, model_number)
-                for model_number, approx_circuit in enumerate(found_approximations)
-            )
+            with log.step('synthesis') as _step:
+                _synth_list: list[CircuitSynthesisData] = []
+                for model_number, approx_circuit in enumerate(found_approximations):
+                    log.progress(f'model {model_number + 1}/{len(found_approximations)}')
+                    _synth_list.append(synthesize_approximation(approx_circuit, specs_obj, model_number))
+                _synth_approximations = tuple(_synth_list)
+                _models = len(_synth_approximations)
+                _step.done(f'{_models} model' + ('' if _models == 1 else 's'))
+            # logging
+            specs_obj.stats_storage.stage(synthesis_time=_step.elapsed)
 
             # verify all approximations and store errors
-            pprint.info1('verifying all approximate circuits ...')
+            log.info('verifying all approximate circuits')
             _timer_verification = Timer2.default()
             verified_approximations: list[CircuitData] = []
-            # for candidate_path, candidate_data in cur_model_results.items():
-            for candidate_data in _synth_approximations:
-                #
-                with Timer2.default() as _timer:
-                    cur_graph = load_circuit_from_verilog(candidate_data.path, specs_obj.path.run)
-                # logging
-                specs_obj.stats_storage.stage(erroreval_annotated_graphs_initialization_time=_timer.total())
-                print(f'erreval_annotated_graph_loading_time = {_timer.total()}')
-
-                # compute errors relative to origin and previous
-                with _timer_verification:
-                    errors = CircuitRelativeErrors(
-                        error_evaluation(exact_graph, cur_graph, specs_obj),
-                        error_evaluation(current_graph, cur_graph, specs_obj),
-                    )
-
-                #
-                if errors.error_to_origin > specs_obj.et:
-                    # logging
-                    specs_obj.stats_storage.stage(
-                        verification_time=_timer_verification.total(),
-                        ERROR='error_verification_failed',
-                    )
-                    specs_obj.stats_storage.commit()
+            with log.step('verification') as _vstep:
+                for candidate_data in _synth_approximations:
+                    log.progress(f'model {len(verified_approximations) + 1}/{len(_synth_approximations)}')
                     #
-                    raise Exception(
-                        f'ErrorEval Verification FAILED with wce = {errors.error_to_origin}'
-                        f' for circuit {candidate_data.path}'
-                    )
+                    with Timer2.default() as _timer:
+                        cur_graph = load_circuit_from_verilog(candidate_data.path, specs_obj.path.run)
+                    # logging
+                    specs_obj.stats_storage.stage(erroreval_circuit_initialization_time=_timer.total())
 
-                verified_approximations.append(CircuitData.combine(candidate_data, errors))
+                    # compute errors relative to origin and previous
+                    with _timer_verification:
+                        errors = CircuitRelativeErrors(
+                            error_evaluation(exact_graph, cur_graph, specs_obj),
+                            error_evaluation(current_graph, cur_graph, specs_obj),
+                        )
 
-            # logging
-            specs_obj.stats_storage.stage(verification_time=_timer_verification.total())
+                    #
+                    if errors.error_to_origin > specs_obj.et:
+                        # logging
+                        specs_obj.stats_storage.stage(
+                            verification_time=_timer_verification.total(),
+                            ERROR='error_verification_failed',
+                        )
+                        specs_obj.stats_storage.commit()
+                        #
+                        raise Exception(
+                            f'ErrorEval Verification FAILED with wce = {errors.error_to_origin}'
+                            f' for circuit {candidate_data.path}'
+                        )
 
-            # sort circuits and select best
-            sorted_circuits = sorted(verified_approximations, key=ft.cmp_to_key(model_compare))
-            best_model_data = sorted_circuits[0]
-            pprint.success(f'ErrorEval verification PASSED. ( wce = {best_model_data.error_to_origin} )')
+                    verified_approximations.append(CircuitData.combine(candidate_data, errors))
+
+                # logging
+                specs_obj.stats_storage.stage(verification_time=_timer_verification.total())
+
+                # sort circuits and select best
+                sorted_circuits = sorted(verified_approximations, key=ft.cmp_to_key(model_compare))
+                best_model_data = sorted_circuits[0]
+                _vstep.done(f'wce {best_model_data.error_to_origin}')
+            log.result(f'ErrorEval verification PASSED. ( wce = {best_model_data.error_to_origin} )')
+
 
             # store all circuits
             all_generated_circuits_data.extend(sorted_circuits)
@@ -382,7 +395,7 @@ def explore_grid(specs_obj: Specifications):
 
             # zero area found
             if best_model_data.area == 0:
-                pprint.info3('Area zero found!\nTerminating.')
+                log.result('Area zero found! Terminating.')
                 break
 
         else:
@@ -390,7 +403,7 @@ def explore_grid(specs_obj: Specifications):
             erriter.give_feedback(error_to_previous=0)
 
         # debug
-        if specs_obj.debug: specs_obj.stats_storage.flush()
+        if log.debug_level > 0: specs_obj.stats_storage.flush()
 
     # find best circuit between all the generated ones for each order of metric
     return ResultCircuitsSelection(
@@ -491,7 +504,7 @@ def print_current_model(
         for model_data in sorted_models_data
     )
     # print table
-    pprint.success(tabulate(data, headers=['Design ID', 'Area', 'Power', 'Delay', 'Error']))
+    log.result(tabulate(data, headers=['Design ID', 'Area', 'Power', 'Delay', 'Error']))
 
 
 def extract_subgraph(circuit: IOGraph, specs_obj: Specifications) -> list[str]:
@@ -522,13 +535,14 @@ def do_slash_input_iterative(specs: Specifications):
     # remove the inputs that can be tied to a shared constant while keeping
     # the resulting circuit within `error_for_slash` of the original one
     specs.sub_iteration = 'slash'
-    with Timer2.default() as _timer:
+    with log.step('slash') as _timer:
         specs.current_benchmark, slash_error = remove_inputs(specs)
-    slash_time = _timer.total()
+        _timer.done(f'error {slash_error}')
+    slash_time = _timer.elapsed
 
     # the pass may produce a circuit whose error exceeds the global budget
     if slash_error > specs.max_error:
-        pprint.warning(
+        log.warning(
             f'the slash pass produced a circuit with error {slash_error}, which exceeds the '
             f'maximum error ({specs.max_error}): the resulting circuit may not satisfy the constraints'
         )
@@ -679,7 +693,7 @@ class ResultCircuitsSelection:
 
 def print_results(sel: ResultCircuitsSelection):
     from tabulate import tabulate
-    print(tabulate(
+    log.result(tabulate(
         headers=['metrics', 'file', 'area', 'power', 'delay', 'error'],
         tabular_data=[
             ['area->power->delay', sel.apd.path, sel.apd.area, sel.apd.power, sel.apd.delay, sel.apd.error_to_origin],

@@ -16,6 +16,7 @@ from z3 import (
 )
 
 from sxpat.constants.misc import WEIGHT
+from sxpat.utils.log import log
 from sxpat.graph.graph import IOGraph
 from sxpat.graph.node import BoolConstant, Identity, BoolVariable
 from sxpat.specifications import Specifications
@@ -478,49 +479,50 @@ def _find_subgraph_in_candidates(
     "no restriction", i.e. every node that carries a weight.
     """
 
-    optimizer, Node, Edge, z3_nodes, z3_edges, graph, bit_width = _setup_problem(
-        circuit, specs, candidates)
+    with log.phase('building'):
+        optimizer, Node, Edge, z3_nodes, z3_edges, graph, bit_width = _setup_problem(
+            circuit, specs, candidates)
 
-    z3_subinput_edges, z3_suboutput_edges = _add_boundary_edges(
-        graph, Node, z3_nodes, bit_width, candidates)
+        z3_subinput_edges, z3_suboutput_edges = _add_boundary_edges(
+            graph, Node, z3_nodes, bit_width, candidates)
 
-    _add_convexity(optimizer, graph, Node, z3_nodes, candidates)
+        _add_convexity(optimizer, graph, Node, z3_nodes, candidates)
 
-    # maximize
-    z3_bitvec_1 = BitVecVal(1, bit_width)
-    max_nodes = [
-        If(Node.in_subgraph(n), z3_bitvec_1, BitVecVal(0, bit_width))
-        for _name, n in z3_nodes.items()
-        if candidates is None or _name in candidates
-    ]
-    # no candidate at all means the only feasible selection is the empty one
-    if len(max_nodes) == 0:
-        return []
-    h = optimizer.maximize(Sum(max_nodes))
+        # maximize
+        z3_bitvec_1 = BitVecVal(1, bit_width)
+        max_nodes = [
+            If(Node.in_subgraph(n), z3_bitvec_1, BitVecVal(0, bit_width))
+            for _name, n in z3_nodes.items()
+            if candidates is None or _name in candidates
+        ]
+        # no candidate at all means the only feasible selection is the empty one
+        if len(max_nodes) == 0:
+            return []
+        h = optimizer.maximize(Sum(max_nodes))
 
-    # feasibility (edge-wise)
-    optimizer.add(And([
-        Implies(
-            And(
-                Node.in_subgraph(Edge.source(e)),
-                Not(Node.in_subgraph(Edge.target(e)))
-            ),
-            ULE(
-                Node.weight(Edge.source(e)),
-                BitVecVal(specs.et, bit_width)
+        # feasibility (edge-wise)
+        optimizer.add(And([
+            Implies(
+                And(
+                    Node.in_subgraph(Edge.source(e)),
+                    Not(Node.in_subgraph(Edge.target(e)))
+                ),
+                ULE(
+                    Node.weight(Edge.source(e)),
+                    BitVecVal(specs.et, bit_width)
+                )
             )
-        )
-        for e in z3_edges
-    ]))
+            for e in z3_edges
+        ]))
 
-    # imax / omax
-    if specs.imax is not None:
-        optimizer.add(Sum(z3_subinput_edges) <= specs.imax)
-    if specs.omax is not None:
-        optimizer.add(Sum(z3_suboutput_edges) <= specs.omax)
+        # imax / omax
+        if specs.imax is not None:
+            optimizer.add(Sum(z3_subinput_edges) <= specs.imax)
+        if specs.omax is not None:
+            optimizer.add(Sum(z3_suboutput_edges) <= specs.omax)
 
-    return _solve_and_extract(optimizer, max_nodes, h, circuit)
-
+    with log.phase('solving'):
+        return _solve_and_extract(optimizer, max_nodes, h, circuit)
 
 def find_subgraph_feasible_hard_datatype_bitvec(circuit: IOGraph, specs: Specifications) -> list[str]:
     """
@@ -577,51 +579,53 @@ def slash_to_kill(
     # No candidate restriction here: the summed feasibility is computed in bit-vector
     # arithmetic that can wrap, so `sum <= et` does not provably bound each cut source,
     # and the slash pass runs once per run anyway.
-    optimizer, Node, Edge, z3_nodes, z3_edges, graph, bit_width = _setup_problem(circuit, specs)
 
-    _add_convexity(optimizer, graph, Node, z3_nodes)
+    with log.phase('building'):
+        optimizer, Node, Edge, z3_nodes, z3_edges, graph, bit_width = _setup_problem(circuit, specs)
 
-    # maximize
-    z3_bitvec_1 = BitVecVal(1, bit_width)
-    max_nodes = [
-        If(Node.in_subgraph(n), z3_bitvec_1, BitVecVal(0, bit_width))
-        for n in z3_nodes.values()
-    ]
-    h = optimizer.maximize(Sum(max_nodes))
+        _add_convexity(optimizer, graph, Node, z3_nodes)
 
-    # child closure
-    for parent in z3_nodes:
-        children = list(graph.successors(parent))
-        if not children:
-            continue
-
-        children_in = [
-            Node.in_subgraph(z3_nodes[c])
-            for c in children
+        # maximize
+        z3_bitvec_1 = BitVecVal(1, bit_width)
+        max_nodes = [
+            If(Node.in_subgraph(n), z3_bitvec_1, BitVecVal(0, bit_width))
+            for n in z3_nodes.values()
         ]
+        h = optimizer.maximize(Sum(max_nodes))
 
-        optimizer.add(Implies(
-            And(Node.in_subgraph(z3_nodes[parent]), Or(children_in)),
-            And(children_in)
-        ))
+        # child closure
+        for parent in z3_nodes:
+            children = list(graph.successors(parent))
+            if not children:
+                continue
 
-    # feasibility (sum)
-    feasibility_sum = Sum([
-        If(
-            And(
-                Node.in_subgraph(Edge.source(e)),
-                Not(Node.in_subgraph(Edge.target(e)))
-            ),
-            Node.weight(Edge.source(e)),
-            BitVecVal(0, bit_width)
-        )
-        for e in z3_edges
-    ])
+            children_in = [
+                Node.in_subgraph(z3_nodes[c])
+                for c in children
+            ]
 
-    optimizer.add(ULE(feasibility_sum, BitVecVal(specs.et, bit_width)))
+            optimizer.add(Implies(
+                And(Node.in_subgraph(z3_nodes[parent]), Or(children_in)),
+                And(children_in)
+            ))
 
-    return _solve_and_extract(optimizer, max_nodes, h, circuit)
+        # feasibility (sum)
+        feasibility_sum = Sum([
+            If(
+                And(
+                    Node.in_subgraph(Edge.source(e)),
+                    Not(Node.in_subgraph(Edge.target(e)))
+                ),
+                Node.weight(Edge.source(e)),
+                BitVecVal(0, bit_width)
+            )
+            for e in z3_edges
+        ])
 
+        optimizer.add(ULE(feasibility_sum, BitVecVal(specs.et, bit_width)))
+
+    with log.phase('solving'):
+        return _solve_and_extract(optimizer, max_nodes, h, circuit)
 
 def find_subgraph_output_nodes_ascendant(
     circuit: IOGraph,
@@ -662,8 +666,8 @@ def find_subgraph_output_nodes_ascendant(
             if n.startswith("g")
         ]
 
-    print(circuit.outputs_names)
-    print(specs.out_node, gate_ancestors)
+    log.debug(f'{circuit.outputs_names}')
+    log.debug(f'{specs.out_node} {gate_ancestors}')
     setup = _setup_output_ancestor_problem(
         circuit,
         specs,

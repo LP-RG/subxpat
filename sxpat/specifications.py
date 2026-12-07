@@ -84,20 +84,22 @@ class Paths:
         # main files
         run_details: str = dc.field(default='run_details.csv', init=False)
         run_stats: str = dc.field(default='run_stats.csv', init=False)
+        run_log: str = dc.field(default='run.log', init=False)
         # debug folders
         graphviz: str = dc.field(default='graphviz', init=False)
         solver_scripts: str = dc.field(default='scripts', init=False)
         # temporary files and folders
         temporary: str = dc.field(default='tmp', init=False)
-        debug: dc.InitVar[bool] = False
+        debug: dc.InitVar[int] = 0
 
-        def __post_init__(self, run_id: str, debug: bool) -> None:
+        def __post_init__(self, run_id: str, debug: int) -> None:
             # main folders
             object.__setattr__(self, 'base_folder', os.path.join(self.base_folder, run_id))
             object.__setattr__(self, 'verilog', os.path.join(self.base_folder, self.verilog))
             # main files
             object.__setattr__(self, 'run_details', os.path.join(self.base_folder, self.run_details))
             object.__setattr__(self, 'run_stats', os.path.join(self.base_folder, self.run_stats))
+            object.__setattr__(self, 'run_log', os.path.join(self.base_folder, self.run_log))
 
             # temporary folder
             tempdir = os.path.join(self.base_folder, self.temporary)
@@ -143,7 +145,7 @@ class Paths:
     synthesis: Synthesis
     tools: Tools
 
-    def __init__(self, output_base: str, run_id: str, cell_library: str, qbf_solver: str, keep_temporary: bool) -> None:
+    def __init__(self, output_base: str, run_id: str, cell_library: str, qbf_solver: str, keep_temporary: int) -> None:
         object.__setattr__(self, 'run', self.RunFiles(run_id, output_base, keep_temporary))
         object.__setattr__(self, 'synthesis', self.Synthesis(cell_library))
         object.__setattr__(self, 'tools', self.Tools(qbf_solver))
@@ -541,11 +543,13 @@ class Specifications:
     )
 
     # other
-    debug: bool = dc.field(
-        default=False,
+    debug: int = dc.field(
+        default=0,
         metadata={
             'argument': {
-                'help': 'If the system should be run in debug mode',
+                'args': ['--debug'],
+                'nargs': '?', 'const': 1, 'type': int,
+                'help': 'How much debug output to write to the run log (--debug alone is --debug=1, 0 disables it)',
                 'group': 'Miscellaneous',
             }
         },

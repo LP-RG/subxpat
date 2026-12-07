@@ -14,7 +14,7 @@ from sxpat.graph.graph import IOGraph
 from sxpat.newag import load_circuit_from_verilog
 from sxpat.solvers import get_specialized as get_solver
 from sxpat.specifications import SlashType, Specifications
-from sxpat.utils.print import pprint
+from sxpat.utils.log import log
 from sxpat.utils.timer import default_counter
 
 
@@ -44,7 +44,7 @@ def input_groups(benchmark_name: str) -> int:
         if benchmark.startswith(name):
             return groups
 
-    pprint.warning(f'Unknown benchmark {benchmark!r}, defaulting to a single input group for the slash pass')
+    log.warning(f'Unknown benchmark {benchmark!r}, defaulting to a single input group for the slash pass')
     return 1
 
 
@@ -157,7 +157,7 @@ def remove_inputs(specs_obj: Specifications) -> Tuple[str, int]:
     # find the inputs to slash
     start = default_counter()
     selected_nodes, constant = strategy(exact, specs_obj, groups)
-    pprint.info2(f'slash of inputs: slashed {len(selected_nodes)}/{len(exact.inputs_names)} inputs '
+    log.info(f'slash of inputs: slashed {len(selected_nodes)}/{len(exact.inputs_names)} inputs '
                  f'to {int(constant)} {selected_nodes} in {default_counter() - start:.2f}s')
 
     # build the slashed circuit (sharing the inputs with the exact one) and evaluate it
