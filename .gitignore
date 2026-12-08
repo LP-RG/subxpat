@@ -25,3 +25,4 @@
 #> misc
 *.xlsx
 .DS_Store
+__MACOSX

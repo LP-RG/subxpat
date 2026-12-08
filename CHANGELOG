@@ -8,7 +8,9 @@ Date: 2026-12-03
   Minor Changes:
     - Implemented Verilog->Aiger->Graph loading. (#233)
   Major Optimizations:
-    - Changed default loading pipeline from Verilog->Verilog->...->Graph to Verilog->Aiger->Graph. (#233)
+    - Changed default loading pipeline from Verilog->Verilog->...->Graph to Verilog->Aiger->Graph; now scaling drastically better. (#233)
+  Major Optimizations:
+    - Minor improvements to optimisation synthesis pipeline (MetricsEstimator). (#233)
   Info:
     - Refactored error estimaition code. (#233)
 ---------------------------------------------------------------------------------------------------

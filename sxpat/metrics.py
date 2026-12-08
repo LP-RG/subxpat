@@ -27,7 +27,7 @@ class MetricsEstimator:
     _DELAY_PATTERN: ClassVar = re.compile(r'^\s+(\S+)\s+data arrival time\n\n', re.M)
     _POWER_PATTERN: ClassVar = re.compile(r'^Total\s+\S+\s+\S+\s+\S+\s+(\S+)\s+', re.M)
 
-    YOSYS_BASE_COMMAND: ClassVar = dedent("""
+    _YOSYS_BASE_COMMAND: ClassVar = dedent("""
         read_verilog "{verilog_path}";
         synth -flatten;
         opt_clean -purge;
@@ -35,7 +35,7 @@ class MetricsEstimator:
         stat -liberty {lib_path};
         write_verilog -noattr "{metrics_verilog_path}";
     """).strip()
-    STA_BASE_COMMAND: ClassVar = dedent("""
+    _STA_BASE_COMMAND: ClassVar = dedent("""
         read_liberty "{lib_path}";
         read_verilog "{metrics_verilog_path}";
         link_design "{module_name}";
@@ -49,7 +49,7 @@ class MetricsEstimator:
 
     Metrics: ClassVar = NamedTuple('Metrics', [('area', float), ('power', float), ('delay', float)])
 
-    __slots__ = ('_syn_paths', '_temporary_folder', 'cached', '__call__')
+    # __slots__ = ('_syn_paths', '_temporary_folder', 'cached', '__call__')
 
     def __init__(
         self,
@@ -58,10 +58,6 @@ class MetricsEstimator:
     ):
         self._syn_paths = syn_paths
         self._temporary_folder = temporary_folder
-
-        # define access
-        self.__call__ = self._estimate
-        self.cached = ft.cache(self._estimate)
 
     def _estimate(
         self,
@@ -80,7 +76,7 @@ class MetricsEstimator:
         area = self.optimise_circuit(self._syn_paths, in_verilog_path, out_optmet_verilog_path)
 
         # define sta command to get delay and power
-        sta_command = self.STA_BASE_COMMAND.format(
+        sta_command = self._STA_BASE_COMMAND.format(
             # circuit
             metrics_verilog_path=out_optmet_verilog_path,
             module_name=module_name,
@@ -110,6 +106,10 @@ class MetricsEstimator:
 
         return self.Metrics(area, power, delay)
 
+    # callables
+    __call__ = _estimate
+    cached = ft.cache(_estimate)
+
     @classmethod
     def _extract_module_name(
         cls,
@@ -133,7 +133,7 @@ class MetricsEstimator:
         """
 
         # prepare yosys command to get area and to generate optimised verilog
-        yosys_command = cls.YOSYS_BASE_COMMAND.format(
+        yosys_command = cls._YOSYS_BASE_COMMAND.format(
             # circuit
             verilog_path=in_verilog_path,
             metrics_verilog_path=out_optmet_verilog_path,

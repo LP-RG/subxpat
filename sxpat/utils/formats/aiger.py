@@ -4,7 +4,7 @@ Aiger files conversion, loading, and parsing into IOGraph.
 :authors: Ilia Zeller, Marco Biasion
 """
 
-from typing import ClassVar, Iterable, Mapping, MutableMapping, Sequence
+from typing import ClassVar, Mapping, MutableMapping, Sequence
 from collections import defaultdict
 
 from sxpat.graph import IOGraph
@@ -15,7 +15,6 @@ from itertools import chain as it_chain
 import re
 import aigverse.io as aig_io
 from aigverse.networks import NamedAig
-import networkx as nx
 import subprocess
 from textwrap import dedent
 
@@ -192,27 +191,3 @@ class load_aiger:
             _name: [_aig_index for (_, _aig_index) in _bits]
             for (_name, _bits) in sorted(groups.items(), key=lambda nb: ports_order.index(nb[0]))
         }
-
-
-def is_topological_order(G: nx.DiGraph, order: Iterable) -> bool:
-    """
-    :authors: Ilia Zeller
-    """
-
-    # Create a position map: node -> index in the given order
-    pos = {node: i for i, node in enumerate(order)}
-    # Check all edges
-    return all(pos[u] < pos[v] for u, v in G.edges())
-
-
-def topological_sort(G: nx.DiGraph) -> nx.DiGraph:
-    """
-    :authors: Ilia Zeller
-    """
-
-    # Sort nodes in topological order
-    sorted_G = nx.DiGraph()
-    sorted_G.graph.update(G.graph)
-    sorted_G.add_nodes_from((n, G.nodes[n]) for n in nx.topological_sort(G))
-    sorted_G.add_edges_from(G.edges.data())
-    return sorted_G

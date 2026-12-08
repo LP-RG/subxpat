@@ -1,9 +1,8 @@
-from typing import Callable, Mapping, Self
-from typing import Literal, Optional, Union
+from typing import Mapping, Self
+from typing import Optional
 import dataclasses as dc
 
 import itertools
-import functools as ft
 import networkx as nx
 import os
 

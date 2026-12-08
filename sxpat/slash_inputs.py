@@ -3,7 +3,7 @@
 """
 
 from __future__ import annotations
-from typing import Callable, List, Literal, Optional, Sequence, Tuple
+from typing import Callable, List, Literal, Sequence, Tuple
 
 import os
 from os.path import join as path_join
@@ -11,7 +11,7 @@ from os.path import join as path_join
 from sxpat.converting import VerilogExporter
 from sxpat.definitions.templates.InputsReplace import InputsReplace
 from sxpat.graph.graph import IOGraph
-from sxpat.newag import load_circuit_from_verilog, load_circuit_from_verilog_2
+from sxpat.newag import load_circuit_from_verilog_2
 from sxpat.solvers import get_specialized as get_solver
 from sxpat.specifications import SlashType, Specifications
 from sxpat.utils.print import pprint
