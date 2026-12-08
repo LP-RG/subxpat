@@ -1,5 +1,10 @@
 ---------------------------------------------------------------------------------------------------
 Version: preview
+Date: 2026-12-08
+  Minor Changes:
+    - Updated some mappings using the new frozendict.
+---------------------------------------------------------------------------------------------------
+Version: preview
 Date: 2026-12-03
   Minor Features:
     - Added utility to extract ports order from Verilog. (#233)

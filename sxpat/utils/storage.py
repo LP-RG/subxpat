@@ -51,7 +51,7 @@ class LiveStorage:
         self._writer = csv.writer(self._file, lineterminator='\n')
         """CSV Writer object to write to the file."""
 
-    def stage(self, mapping: Mapping[str, Any] = dict(), /, **kwargs: Any) -> Self:
+    def stage(self, mapping: Mapping[str, Any] = frozendict(), /, **kwargs: Any) -> Self:
         """
             Stages all given values at their given key on the current stack.
 
@@ -183,7 +183,7 @@ class AppendStorage:
         self._file = open(save_destination, 'x')
         self._writer = csv.writer(self._file, lineterminator='\n')
 
-    def add(self, mapping: Mapping[str, Any] = dict(), /, **kwargs: Any):
+    def add(self, mapping: Mapping[str, Any] = frozendict(), /, **kwargs: Any):
         # guard
         for key in it.chain(kwargs.keys(), mapping.keys()):
             if key in self._seen_keys: raise self.DuplicateKeyError(key)

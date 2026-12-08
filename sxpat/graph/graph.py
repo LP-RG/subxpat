@@ -1,6 +1,5 @@
 import operator as op
 from typing import AbstractSet, Any, Iterable, Mapping, Optional, Sequence, TypeVar, Union, Final, final, Self
-from types import MappingProxyType
 
 import networkx as nx
 import functools as ft
@@ -79,7 +78,7 @@ class Graph:
 
     @ft.cached_property
     def extras(self) -> Mapping[str, Any]:
-        return MappingProxyType({_ex: getattr(self, _ex) for _ex in self.EXTRAS})
+        return frozendict({_ex: getattr(self, _ex) for _ex in self.EXTRAS})
 
     @final
     def __getitem__(self, name: str) -> AnyNode:

@@ -37,6 +37,7 @@ from typing import (
     Any,
     ClassVar,
     Iterable,
+    Mapping,
     NoReturn,
     Optional,
     Sequence,
@@ -228,7 +229,7 @@ def _handle_argument_group(
     if isinstance(group, str):
         title = group
         description = None
-    elif isinstance(group, dict):
+    elif isinstance(group, Mapping):
         title = group.get("title")
         description = group.get("description")
     else:

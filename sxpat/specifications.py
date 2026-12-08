@@ -1,5 +1,4 @@
 from __future__ import annotations
-from types import MappingProxyType
 from typing import Any, Callable, Iterable, Mapping, Union
 import enum
 import dataclasses as dc
@@ -766,7 +765,7 @@ class Specifications:
 
             return constant_fields
 
-        return MappingProxyType(extract(self, ''))
+        return frozendict(extract(self, ''))
 
 
 def arg_value_to_string(value: Union[str, int, bool, enum.Enum, Any]) -> str:
