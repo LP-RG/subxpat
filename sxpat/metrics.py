@@ -30,7 +30,7 @@ class MetricsEstimator:
     YOSYS_BASE_COMMAND: ClassVar = dedent("""
         read_verilog "{verilog_path}";
         synth -flatten;
-        opt -purge;
+        opt_clean -purge;
         abc -liberty {lib_path} -script {abc_script_path};
         stat -liberty {lib_path};
         write_verilog -noattr "{metrics_verilog_path}";
