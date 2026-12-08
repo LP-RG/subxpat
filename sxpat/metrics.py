@@ -93,6 +93,10 @@ class MetricsEstimator:
             capture_output=True, text=True,
             check=True,
         )
+        if 'Error: cannot read file ' in sta_result.stderr:  # patch for opensta 2.0.17 (higher versions return 1 on failure)
+            raise subprocess.CalledProcessError(sta_result.returncode, sta_result.args,
+                                                output=sta_result.stdout, stderr=sta_result.stderr)
+
         # parse power
         if (m := self._POWER_PATTERN.search(sta_result.stdout)) is not None:
             power = float(m.group(1))
