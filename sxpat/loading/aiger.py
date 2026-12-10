@@ -22,7 +22,7 @@ from sxpat.utils.tools import require_tool
 
 
 __all__ = [
-    'verilog_to_aiger',
+    'convert_verilog_to_aiger',
     'load_aiger',
 ]
 
@@ -30,7 +30,7 @@ __all__ = [
 type AigValidNode = BoolVariable | And | Not | Identity | BoolConstant
 
 
-def verilog_to_aiger(
+def convert_verilog_to_aiger(
     input_verilog_path: str,
     output_aiger_path: str,
 ) -> None:

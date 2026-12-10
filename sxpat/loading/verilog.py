@@ -11,17 +11,18 @@ from subprocess import run, PIPE, DEVNULL
 
 
 __all__ = [
-    'synthesize_verilog_to_notand_gate_level',
-    'convert_verilog_to_dot',
+    'convert_verilog_to_notand_verilog',
+    'convert_verilog_to_yosys_dot',
 ]
 
 
-class synthesize_verilog_to_notand_gate_level:
+class convert_verilog_to_notand_verilog:
     """
     :authors: Morteza Rezaalipour, Marco Biasion
     """
 
-    _YOSYS_COMMAND: ClassVar = dedent("""
+    # TODO: this is DEPRECATED, but we will probably not be using this class anymore; but if so, update this (look at .aiger).
+    _YOSYS_COMMAND: ClassVar = dedent(""" 
         read_verilog {input_path};
         synth -flatten;
         opt;
@@ -235,7 +236,7 @@ class synthesize_verilog_to_notand_gate_level:
             return 1
 
 
-class convert_verilog_to_dot:
+class convert_verilog_to_yosys_dot:
     """
     :authors: Morteza Rezaalipour, Marco Biasion
     """
@@ -263,7 +264,7 @@ class convert_verilog_to_dot:
         FS.move(tmp_dot_path, output_gv_path, overwrite=True)
 
 
-class get_ports:
+class load_verilog_ports:
     _PORTS_BLOCK_PATTERN: ClassVar = re.compile(r'-- START PORTS DATA --\s+(.*?)\s+-- END PORTS DATA --', re.S)
     _PORT_PATTERN: ClassVar = re.compile(r'(input|output) ([a-zA-Z0-9_$]+) (\d+)\s*')
 
