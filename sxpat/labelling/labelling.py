@@ -117,15 +117,6 @@ class Labelling:
         self.__cached_weights: dict[Any, int] = dict()
         self.__lock = Lock()
 
-        #
-        if self._minimise:
-            import sys
-            print(
-                '[WARNING] labelling with weight minimisation: when a node cannot affect'
-                ' any output the query is unsatisfiable, and its weight is reported as 0.',
-                file=sys.stdout
-            )
-
     @property
     def base_script(self) -> str:
         # create if missing (thread-safe)
