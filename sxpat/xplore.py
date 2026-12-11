@@ -1,9 +1,8 @@
-from typing import Self
-from typing import Literal, Optional, Union
+from typing import Mapping, Self
+from typing import Optional
 import dataclasses as dc
 
 import itertools
-import functools as ft
 import networkx as nx
 import os
 
@@ -11,7 +10,7 @@ from sxpat.graph.graph import PGraph, SGraph, IOGraph
 from sxpat.graph.node import Extras, Node
 from sxpat.error_iter import ErrorIterator
 from sxpat.conf_explorer import ConfigurationExploration
-from sxpat.newag import load_circuit_from_verilog
+from sxpat.loading import load_circuit
 from sxpat.converting.legacy import iograph_to_sgraph, iograph_with_weights
 
 from sxpat.specifications import Specifications, TemplateType, ErrorPartitioningType, SlashType
@@ -47,22 +46,23 @@ from sxpat.slash_inputs import remove_inputs
 
 
 def explore_grid(specs_obj: Specifications):
-    # initial setup
-    # store circuits
-    FS.copy(specs_obj.exact_benchmark, tmp := FS.joinpath(specs_obj.path.run.verilog, 'origin.v'))
-    specs_obj.exact_benchmark = tmp
-    FS.copy(specs_obj.current_benchmark, tmp := FS.joinpath(specs_obj.path.run.verilog, 'current.v'))
-    specs_obj.current_benchmark = tmp
-    # load exact circuit and compute its metrics
-    exact_graph = load_circuit_from_verilog(specs_obj.exact_benchmark, specs_obj.path.run)
-    exact_circuit_metrics = MetricsEstimator.estimate_metrics(
-        specs_obj.path.synthesis, specs_obj.exact_benchmark, specs_obj.path.run.temporary)
+    # prepare estimation
+    estimate_metrics = MetricsEstimator(specs_obj.path.synthesis, specs_obj.path.run.temporary)
 
+    # store circuits
+    FS.copy(specs_obj.exact_benchmark, _np := FS.joinpath(specs_obj.path.run.verilog, 'origin.v'))
+    specs_obj.exact_benchmark = _np
+    FS.copy(specs_obj.current_benchmark, _np := FS.joinpath(specs_obj.path.run.verilog, 'current.v'))
+    specs_obj.current_benchmark = _np
+
+    # load exact circuit and compute its metrics
+    exact_graph = load_circuit(specs_obj.exact_benchmark, specs_obj.path.run)
+    exact_circuit_metrics = estimate_metrics(specs_obj.exact_benchmark)
     #
     all_generated_circuits_data = [
         CircuitData(
-            'origin.v',
-            FS.joinpath(specs_obj.path.run.verilog, f'origin.v'),
+            'origin',
+            specs_obj.exact_benchmark,
             exact_circuit_metrics.area,
             exact_circuit_metrics.power,
             exact_circuit_metrics.delay,
@@ -91,7 +91,7 @@ def explore_grid(specs_obj: Specifications):
     if specs_obj.slash is SlashType.SLASH_INPUT_ITERATIVE:
         # slash of inputs (iterative): a one-shot transformation of the exact benchmark,
         # applied before the exploration loop so that it does not consume an error partition
-        slash_circuit_data = do_slash_input_iterative(specs_obj)
+        slash_circuit_data = do_slash_input_iterative(specs_obj, estimate_metrics)
 
         #
         all_generated_circuits_data.append(slash_circuit_data)
@@ -145,7 +145,7 @@ def explore_grid(specs_obj: Specifications):
 
         # import the graph
         with Timer2.default() as _timer:
-            current_graph = load_circuit_from_verilog(specs_obj.current_benchmark, specs_obj.path.run)
+            current_graph = load_circuit(specs_obj.current_benchmark, specs_obj.path.run)
         # logging
         specs_obj.stats_storage.stage(annotated_graphs_initialization_time=_timer.total())
         print(f'annotated_graph_loading_time = {_timer.total()}')
@@ -305,10 +305,12 @@ def explore_grid(specs_obj: Specifications):
 
         if len(found_approximations) > 0:
             # synthesise all found approximations
+            metrics_timer = Timer2.default()
             _synth_approximations = tuple(
-                synthesize_approximation(approx_circuit, specs_obj, model_number)
+                synthesize_approximation(approx_circuit, specs_obj, estimate_metrics, model_number, metrics_timer)
                 for model_number, approx_circuit in enumerate(found_approximations)
             )
+            specs_obj.stats_storage.stage(metrics_time=metrics_timer.total())
 
             # verify all approximations and store errors
             pprint.info1('verifying all approximate circuits ...')
@@ -318,7 +320,7 @@ def explore_grid(specs_obj: Specifications):
             for candidate_data in _synth_approximations:
                 #
                 with Timer2.default() as _timer:
-                    cur_graph = load_circuit_from_verilog(candidate_data.path, specs_obj.path.run)
+                    cur_graph = load_circuit(candidate_data.path, specs_obj.path.run)
                 # logging
                 specs_obj.stats_storage.stage(erroreval_annotated_graphs_initialization_time=_timer.total())
                 print(f'erreval_annotated_graph_loading_time = {_timer.total()}')
@@ -350,7 +352,7 @@ def explore_grid(specs_obj: Specifications):
             specs_obj.stats_storage.stage(verification_time=_timer_verification.total())
 
             # sort circuits and select best
-            sorted_circuits = sorted(verified_approximations, key=ft.cmp_to_key(model_compare))
+            sorted_circuits = sorted(verified_approximations, key=circuit_data_as_key)
             best_model_data = sorted_circuits[0]
             pprint.success(f'ErrorEval verification PASSED. ( wce = {best_model_data.error_to_origin} )')
 
@@ -406,25 +408,24 @@ def explore_grid(specs_obj: Specifications):
 def synthesize_approximation(
     approximate_circuit: IOGraph,
     specs: Specifications,
+    estimate_metrics: MetricsEstimator,
     approx_id: int = 0,
     metrics_timer: TimeRecorder = DummyTimer(),
 ) -> CircuitSynthesisData:
-    # export approximate graph as verilog
     circuit_id = f'gen_iter{specs.iteration}_model{approx_id}'
-    verilog_path = FS.joinpath(specs.path.run.verilog, f'{circuit_id}.v')
+    in_verilog_path = FS.joinpath(specs.path.run.verilog, f'{circuit_id}_raw.v')
+
+    # export approximate graph as verilog
     VerilogExporter.to_file(
-        approximate_circuit, verilog_path,
+        approximate_circuit, in_verilog_path,
         VerilogExporter.Info(model_number=approx_id),
     )
 
     # compute circuit metrics
     with metrics_timer:
-        _metrics = MetricsEstimator.estimate_metrics(
-            specs.path.synthesis, verilog_path,
-            specs.path.run.temporary,
-        )
+        _metrics = estimate_metrics(in_verilog_path)
     return CircuitSynthesisData(
-        circuit_id, verilog_path,
+        circuit_id, in_verilog_path,
         _metrics.area, _metrics.power, _metrics.delay,
     )
 
@@ -433,7 +434,8 @@ def error_evaluation(reference_circuit: IOGraph, current_circuit: IOGraph, specs
     # define error evaluation question
     p_graph, c_graph = MaxDistanceEvaluation.define(current_circuit)
     # solve error evaluation question
-    status, model = Z3DirectBitVecSolver.solve((reference_circuit, p_graph, c_graph), specs_obj)
+    model: Mapping[str, int]
+    status, model = Z3DirectBitVecSolver.solve((reference_circuit, p_graph, c_graph), specs_obj)  # pyright: ignore[reportAssignmentType]
 
     #
     assert status == SAT
@@ -514,7 +516,10 @@ def extract_subgraph(circuit: IOGraph, specs_obj: Specifications) -> list[str]:
         return [n.name for n in circuit.inners]
 
 
-def do_slash_input_iterative(specs: Specifications):
+def do_slash_input_iterative(
+    specs: Specifications,
+    estimate_metrics: MetricsEstimator,
+) -> CircuitData:
     """
     :authors: Lorenzo Spada
     """
@@ -533,10 +538,7 @@ def do_slash_input_iterative(specs: Specifications):
             f'maximum error ({specs.max_error}): the resulting circuit may not satisfy the constraints'
         )
 
-    slash_metrics = MetricsEstimator.estimate_metrics(
-        specs.path.synthesis, specs.current_benchmark, specs.path.run.temporary,
-    )
-
+    slash_metrics = estimate_metrics(specs.current_benchmark)
     slash_circuit_data = CircuitData(
         'gen_slash',
         specs.current_benchmark,
@@ -632,7 +634,7 @@ def are_circuits_equal(g1: SGraph, g2: SGraph) -> bool:
     return nx.is_isomorphic(g1._inner, g2._inner, node_match=node_matcher)
 
 
-@dc.dataclass(frozen=True)
+@dc.dataclass
 class CircuitSynthesisData:
     id: str
     path: str
@@ -641,20 +643,20 @@ class CircuitSynthesisData:
     delay: float
 
 
-@dc.dataclass(frozen=True)
+@dc.dataclass
 class CircuitRelativeErrors:
     error_to_origin: int
     error_to_previous: int
 
 
-@dc.dataclass(frozen=True, slots=True)
+@dc.dataclass
 class CircuitData(CircuitRelativeErrors, CircuitSynthesisData):
     @classmethod
     def combine(cls, cd1: CircuitSynthesisData, er: CircuitRelativeErrors) -> Self:
         return cls(**dc.asdict(cd1), **dc.asdict(er))
 
 
-@dc.dataclass(frozen=True)
+@dc.dataclass(frozen=True, slots=True)
 class ResultCircuitsSelection:
     area_power_delay: CircuitData
     area_delay_power: CircuitData
@@ -693,9 +695,5 @@ def print_results(sel: ResultCircuitsSelection):
     ))
 
 
-def model_compare(a: CircuitData, b: CircuitData) -> Union[Literal[-1], Literal[0], Literal[+1]]:
-    if a.area < b.area: return -1
-    elif a.area > b.area: return +1
-    elif a.error_to_origin < b.error_to_origin: return -1
-    elif a.error_to_origin > b.error_to_origin: return +1
-    else: return 0
+def circuit_data_as_key(circuit_data: CircuitData) -> tuple[float, int]:
+    return (circuit_data.area, circuit_data.error_to_origin)

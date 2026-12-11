@@ -33,6 +33,14 @@ build_tools_hint() {
 package_hint() {
   if is_macos; then echo "install it with brew install $1"; else echo "install $1"; fi
 }
+yosys_config_hint() {
+  # yosys-config is what `make setup` needs to compile the plugins in src/yosys_objs
+  if is_macos; then
+    echo "it ships with 'brew install yosys'"
+  else
+    echo "it lives in yosys-dev, 'sudo apt install yosys-dev'"
+  fi
+}
 
 case "$MODE" in
   --python-init|--python-dep|--macos|--all|--solver) ;;
@@ -302,10 +310,43 @@ install_solver() {  # $1 = one of $SOLVERS
   ln -sfn "$target" "$BIN_DIR/$name"
 }
 
+resolve_link() {
+  # follow a chain of symlinks without `readlink -f`, which macOS does not have
+  local path=$1 link
+  while [ -L "$path" ]; do
+    link="$(readlink "$path")"
+    case "$link" in
+      /*) path="$link" ;;
+      *) path="$(dirname "$path")/$link" ;;
+    esac
+  done
+  printf '%s\n' "$path"
+}
+
+ensure_yosys_config() {
+  # yosys-config ships with a yosys built by `make install` (and with the Homebrew formula), not
+  # with a binary-only distribution. When the yosys the toolchain uses has one next to it, link it
+  # into .deps/bin as well: `make setup` compiles the plugins in src/yosys_objs with it.
+  command -v yosys-config >/dev/null 2>&1 && return 0
+  local yosys_bin candidate
+  for yosys_bin in "$BIN_DIR/yosys" "$(command -v yosys 2>/dev/null || true)"; do
+    [ -n "$yosys_bin" ] && [ -x "$yosys_bin" ] || continue
+    candidate="$(dirname "$(resolve_link "$yosys_bin")")/yosys-config"
+    if [ -x "$candidate" ] && probe_tool yosys-config "$candidate"; then
+      mkdir -p "$BIN_DIR"
+      ln -sf "$candidate" "$BIN_DIR/yosys-config"
+      log "linking yosys-config from $candidate"
+      return 0
+    fi
+  done
+  return 0
+}
+
 probe_tool() {
   local output
   output="$(case "$1" in
     yosys) "$2" -V ;;
+    yosys-config) "$2" --datdir ;;
     sta) "$2" -version ;;
     cqesto|cqesto-cadical|qfun|qfun-cadical) "$2" --help ;;
     *) return 1 ;;
@@ -316,8 +357,9 @@ probe_tool() {
 
 check_toolchain() {
   local missing=0 tool path
+  ensure_yosys_config
   log "checking the toolchain"
-  for tool in yosys sta $SOLVERS; do
+  for tool in yosys yosys-config sta $SOLVERS; do
     if [ -x "$BIN_DIR/$tool" ]; then
       path="$BIN_DIR/$tool"
     else
@@ -326,11 +368,13 @@ check_toolchain() {
     if [ ! -x "$path" ]; then
       case "$tool" in
         yosys|sta) printf '  %-14s missing\n' "$tool"; missing=1 ;;
+        yosys-config) printf '  %-14s missing (%s)\n' "$tool" "$(yosys_config_hint)"; missing=1 ;;
         *) printf '  %-14s missing (optional)\n' "$tool" ;;
       esac
     elif ! probe_tool "$tool" "$path"; then
       case "$tool" in
         yosys|sta) printf '  %-14s %s does not run\n' "$tool" "$path"; missing=1 ;;
+        yosys-config) printf '  %-14s %s does not run (%s)\n' "$tool" "$path" "$(yosys_config_hint)"; missing=1 ;;
         *) printf '  %-14s %s does not run (optional)\n' "$tool" "$path" ;;
       esac
     else
