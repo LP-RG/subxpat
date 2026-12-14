@@ -11,6 +11,7 @@ from sxpat.graph.node import Extras, Node
 from sxpat.error_iter import ErrorIterator
 from sxpat.conf_explorer import ConfigurationExploration
 from sxpat.newag import load_circuit_from_verilog
+from sxpat.graph.canonical import canonical_hash, graphs_equal
 from sxpat.converting.legacy import iograph_to_sgraph, iograph_with_weights
 from sxpat.definitions.distances import *
 from sxpat.subgraph_extractions.legacy import *
@@ -104,6 +105,8 @@ def explore_grid(specs_obj: Specifications):
         # print the slashed circuit metrics in the same format as the iterations
         print_current_model([slash_circuit_data], origin_circuit_data=exact_circuit_metrics)
 
+    # fixpoint cycle detection: canonical hash of every model produced at a given et
+    seen_models = []
     #
     for (
         specs_obj.iteration,
@@ -383,6 +386,21 @@ def explore_grid(specs_obj: Specifications):
             # store all circuits
             all_generated_circuits_data.extend(sorted_circuits)
 
+            # fixpoint: stop once this exact model has already been produced at this error
+            # threshold; the hash is canonical, and the equality is re-checked on a hit
+            if specs_obj.error_partitioning == ErrorPartitioningType.FIXPOINT:
+                next_graph = load_circuit_from_verilog(best_model_data.path, specs_obj.path.run)
+                next_hash = canonical_hash(next_graph)
+                repeated = any(
+                    seen_et == specs_obj.et and seen_hash == next_hash
+                    and graphs_equal(seen_graph, next_graph)
+                    for (seen_et, seen_hash, seen_graph) in seen_models
+                )
+                seen_models.append((specs_obj.et, next_hash, next_graph))
+                if repeated:
+                    pprint.i1(f'Fixpoint reached: model already seen at et={specs_obj.et}, stopping.')
+                    break
+
             # prepare for next iteration
             specs_obj.current_benchmark = best_model_data.path
             obtained_wce_exact: int = best_model_data.error_to_origin
@@ -414,6 +432,9 @@ def explore_grid(specs_obj: Specifications):
         else:
             # prepare for next iteration
             erriter.give_feedback(error_to_previous=0)
+            if specs_obj.error_partitioning == ErrorPartitioningType.FIXPOINT:
+                pprint.i1('Fixpoint partitioning: the exploration found no approximation, stopping.')
+                break
 
         # debug
         if specs_obj.debug: specs_obj.stats_storage.flush()
