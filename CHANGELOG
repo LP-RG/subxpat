@@ -35,6 +35,8 @@ Date: 2026-11-10
     - Removed zip archivation approach. (#210)
     - Removed `--max-labeling` and `--no-partial-labeling` in favour of `--labeling`. (#223)
     - Labelling level 0 keeps the previous hardcoded rules, levels 10-90 progressively enable SimpleNot, OutputDriver, the single-successor copy and the structural bounds at ever looser thresholds, and 100 labels with `simple_min`/`simple_max` and solves nothing; every level reproduces the previous models on the shipped benchmarks. (#223)
+    - Updated `networkx` to 3.7, `pygraphviz` to 2.0.4 and `bidict` to 0.24.1 (`colorama`, `tabulate` and `typing_extensions` were already current). (#238)
+    - The python environment is now created with Python 3.15 instead of 3.14, and `make setup macos` installs `python@3.15`; the pipeline was re-run on 3.15.2 with identical results. (#238)
     - Replaced `--slash-to-kill` with `--slash` (`none`, `slash_to_kill`, `slash_it`). (#222)
     - `--error-for-slash` no longer defaults to 1 and is required when `--slash` is not `none`. (#222)
     - The iterative slash pass now runs before the exploration loop, so it no longer consumes the first error partition. (#222)
@@ -46,6 +48,7 @@ Date: 2026-11-10
     - Labeling goes through the same engine at every iteration, so `cqesto` is no longer needed to label at all (it is only needed by `--encoding=qbf`). (#223)
     - In minimising labeling, a node whose breaking cannot affect any output (an unsatisfiable label query) now gets the weight 0 instead of 1, and a query answered `unknown` gets the worst case weight `2**outputs-1`. (#223)
     - Fixed a possible crash when sharing a graph with multiple processes. (#222)
+    - Updated `z3-solver` from 4.16.0 to 5.4.1: z3 optimises bit-vector objectives through its MaxSAT engine (`maxres`), which returned a non-optimal optimum on some circuits, so many labels of the generated circuits were wrong (most of them 0); with the fixed solver they match the true stuck-at weights. (#238)
   Minor Optimizations:
     - Optimised memory footprint of LiveStorage. (#213)
     - Shared one extraction implementation between subgraph extraction modes 55 and 6, each solving over only the nodes that can belong to its subgraph, which shrinks the z3 encoding. (#230)
