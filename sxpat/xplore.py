@@ -43,12 +43,7 @@ from sxpat.solvers import Z3DirectBitVecSolver
 from sxpat.converting import set_bool_constants, prevent_assignment
 from sxpat.converting import VerilogExporter
 
-from sxpat.labelling.labelling import Labelling
-
-from sxpat.fast_labeling import (
-    SamplingLabeler, fast_labeling, label_with_patterns, upper_bound, lower_bound,
-)
-from sxpat.labelling import patterns as labeling_patterns
+from sxpat.labelling.api import label_graph
 from sxpat.slash_inputs import remove_inputs
 
 
@@ -644,101 +639,6 @@ def configuration_explorer_factory(
             return _cf.Shared_Exploration(specs.max_pit, subgraph_outputs_count)
         case _:
             return None
-
-
-def label_graph(exact: IOGraph, current: IOGraph, specs_obj: Specifications) -> dict[str, int]:
-    """Compute the weight of every relevant node of the `current` circuit."""
-
-    # the labelling pass runs before the grid exploration, which is what normally
-    # sets `sub_iteration` (it names the scripts of the exact labelling queries)
-    specs_obj.sub_iteration = 'labelling'
-
-    relative_to_origin = specs_obj.labeling_relative_to == LabelingRelativeTo.ORIGIN
-    reference = exact if relative_to_origin else current
-    to_be_labelled: IOGraph = current
-
-    # level 100 is "no solving at all": the column's own simple mode. The sampling types keep
-    # their own meaning (sampled labels), which is also a no-solving mode, so they fall through to
-    # the engine with every pattern rule off.
-    # --labeling-level=100 selects no rule at all, which is exactly what simple_min/simple_max
-    # compute, so the two spellings are normalised onto one path: they must not disagree, and in
-    # particular they must share the output-weight treatment below.
-    labeling = specs_obj.labeling
-    if specs_obj.labeling_level == 100 and labeling in (LabelingType.MIN, LabelingType.MAX):
-        labeling = LabelingType.SIMPLE_MIN if labeling == LabelingType.MIN else LabelingType.SIMPLE_MAX
-    simple = labeling in (LabelingType.SIMPLE_MIN, LabelingType.SIMPLE_MAX)
-
-    def engine_config():
-        column = 'min' if specs_obj.labeling in (LabelingType.MIN, LabelingType.SAMPLE_MIN) else 'max'
-        reference = 'origin' if relative_to_origin else 'current'
-        config = labeling_patterns.config_for_level(specs_obj.labeling_level, column, reference)
-        if specs_obj.labeling_rules:
-            config = config.with_overrides(**specs_obj.labeling_rules)
-        # the two manual knobs for the prune: on/off regardless of the level, and its multiplier
-        if specs_obj.labeling_prune == 'off':
-            config = dc.replace(config, prune=0)
-        elif specs_obj.labeling_prune == 'always' and not config.prune:
-            config = dc.replace(config, prune=1)
-        if specs_obj.labeling_prune_k is not None and config.prune:
-            config = dc.replace(config, prune=specs_obj.labeling_prune_k)
-        return config
-
-    if labeling == LabelingType.SIMPLE_MIN:
-        weights = lower_bound(current)
-    elif labeling == LabelingType.SIMPLE_MAX:
-        weights = upper_bound(current)
-    elif specs_obj.labeling in (LabelingType.SAMPLE_MIN, LabelingType.SAMPLE_MAX):
-        sampler = SamplingLabeler(
-            reference, current,
-            n_samples=specs_obj.labeling_samples,
-            seed=specs_obj.labeling_seed,
-            minimise=specs_obj.labeling == LabelingType.SAMPLE_MIN,
-        )
-        weights = (
-            label_with_patterns(exact, current, specs_obj.et, specs_obj, engine_config(),
-                                sampler=sampler, skip_at_output=not relative_to_origin)
-            if specs_obj.labeling_level
-            else fast_labeling(
-                exact, current, specs_obj.et, specs_obj,
-                skip_at_output=not relative_to_origin,
-                sampler=sampler,
-            )
-        )
-    else:
-        # the exact modes use the same solver at every iteration: the one selected
-        # by the specifications (a separate engine for the first iteration only would
-        # make the weights depend on the iteration rather than on the circuit)
-        labeller = Labelling(
-            reference, to_be_labelled,
-            specs_obj,
-            minimise=specs_obj.labeling == LabelingType.MIN,
-            use_functions=True,
-        )
-        weights = (
-            label_with_patterns(exact, current, specs_obj.et, specs_obj, engine_config(),
-                                labeller=labeller, skip_at_output=not relative_to_origin)
-            if specs_obj.labeling_level
-            else fast_labeling(
-                exact, current, specs_obj.et, specs_obj,
-                skip_at_output=not relative_to_origin,
-                labeller=labeller,
-            )
-        )
-
-    # relative to the origin an output's error is not `2**i`: the deviation already present in the
-    # current circuit is part of it, so it has to be labelled like any other node (a single NOT on
-    # the output's own driver). The previous-relative column keeps the closed form.
-    # an output's weight is its FREE label (its driver ignored), like every other node's
-    if simple and relative_to_origin:
-        free_outputs = Labelling(
-            reference, to_be_labelled, specs_obj,
-            minimise=specs_obj.labeling in (LabelingType.MIN, LabelingType.SAMPLE_MIN),
-            use_functions=True, fault=Labelling.FREE_OUTPUT_FAULT,
-        )
-        specs_obj.outputs_weights = {name: free_outputs.label_node(name)
-                                     for name in to_be_labelled.outputs_names}
-
-    return weights
 
 
 def are_circuits_equal(g1: SGraph, g2: SGraph) -> bool:
