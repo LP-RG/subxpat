@@ -292,60 +292,35 @@ def _add_boundary_edges(
     return z3_subinput_edges, z3_suboutput_edges
 
 
-def _add_convexity(
-    optimizer,
-    graph: nx.DiGraph,
-    Node,
-    z3_nodes,
-    candidates: Optional[AbstractSet[str]] = None,
-) -> None:
-    # only selectable nodes need constraints, and only selectable nodes matter inside
-    # the conjunctions (the others are pinned to False, so `Not(in_subgraph(x))` is a
-    # tautology that would only cost literals)
-    def _keep(names: Iterable[str]) -> list[str]:
-        return [n for n in names if candidates is None or n in candidates]
+def _add_convexity(optimizer, graph: nx.DiGraph, Node, z3_nodes) -> None:
+    # one flag per node, so O(N) constraints and O(N) literals instead of one
+    # constraint per (ancestor, descendant) pair:
+    #
+    #   crossed[v] <=> (some parent is in the subgraph and v is not)   entering
+    #                  or (some parent is crossed)                     passing through
+    #   crossed[v] => v is not in the subgraph
+    #
+    # Convexity is then "no selected node is crossed": a selection like
+    # O -> X -> O makes X cross, the flag carries it down to the second O and
+    # forbids it there, which is the same condition the pairwise formulation
+    # enumerates ancestor by ancestor.
 
-    names = _keep(list(z3_nodes))
+    def _in(name: str):
+        return Node.in_subgraph(z3_nodes[name])
 
-    ancestors = {n: sorted(_keep(nx.ancestors(graph, n))) for n in names}
-    # a successor of a selectable node may itself be unselectable, but its selectable
-    # descendants still have to be enumerated, so cache them lazily
-    descendants: dict[str, list[str]] = {}
+    # the flag is needed for every node, not only for the selectable ones: a path
+    # can leave the selection through a gate that can never itself be selected
+    crossed = {name: Bool(f'conv_crossed_{name}') for name in graph.nodes}
 
-    def _descendants(node: str) -> list[str]:
-        if node not in descendants:
-            descendants[node] = sorted(_keep(nx.descendants(graph, node)))
-        return descendants[node]
+    for name in graph.nodes:
+        parents = list(graph.predecessors(name))
+        entering = And(
+            Or([_in(p) for p in parents]),
+            Not(_in(name)),
+        ) if parents else BoolVal(False)
 
-    for src in names:
-        for dst in graph.successors(src):
-
-            # an empty descendant/ancestor list makes the implication a tautology
-            _desc = _descendants(dst)
-            if len(_desc) > 0:
-                optimizer.add(
-                    Implies(
-                        And(
-                            Node.in_subgraph(z3_nodes[src]),
-                            Not(Node.in_subgraph(z3_nodes[dst]))
-                        ),
-                        And([Not(Node.in_subgraph(z3_nodes[n])) for n in _desc]
-                            + [Not(Node.in_subgraph(z3_nodes[dst]))])
-                    )
-                )
-
-            _anc = ancestors[src]
-            if len(_anc) > 0:
-                optimizer.add(
-                    Implies(
-                        And(
-                            Not(Node.in_subgraph(z3_nodes[src])),
-                            Node.in_subgraph(z3_nodes[dst])
-                        ),
-                        And([Not(Node.in_subgraph(z3_nodes[n])) for n in _anc]
-                            + [Not(Node.in_subgraph(z3_nodes[src]))])
-                    )
-                )
+        optimizer.add(crossed[name] == Or([entering] + [crossed[p] for p in parents]))
+        optimizer.add(Implies(crossed[name], Not(_in(name))))
 
 
 def _solve_and_extract(optimizer, max_nodes, h, circuit: IOGraph) -> list[str]:
@@ -484,7 +459,7 @@ def _find_subgraph_in_candidates(
     z3_subinput_edges, z3_suboutput_edges = _add_boundary_edges(
         graph, Node, z3_nodes, bit_width, candidates)
 
-    _add_convexity(optimizer, graph, Node, z3_nodes, candidates)
+    _add_convexity(optimizer, graph, Node, z3_nodes)
 
     # maximize
     z3_bitvec_1 = BitVecVal(1, bit_width)
