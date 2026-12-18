@@ -296,14 +296,15 @@ def _add_convexity(optimizer, graph: nx.DiGraph, Node, z3_nodes) -> None:
     # one flag per node, so O(N) constraints and O(N) literals instead of one
     # constraint per (ancestor, descendant) pair:
     #
-    #   crossed[v] <-> (some parent is in the subgraph and v is not)   entering
+    #   crossed[v] <=> (some parent is in the subgraph and v is not)   entering
     #                  or (some parent is crossed)                     passing through
-    #   crossed[v] -> v is not in the subgraph
+    #   crossed[v] => v is not in the subgraph
     #
     # Convexity is then "no selected node is crossed": a selection like
     # O -> X -> O makes X cross, the flag carries it down to the second O and
     # forbids it there, which is the same condition the pairwise formulation
     # enumerates ancestor by ancestor.
+
     def _in(name: str):
         return Node.in_subgraph(z3_nodes[name])
 
