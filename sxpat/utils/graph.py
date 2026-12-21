@@ -43,3 +43,27 @@ def is_selection_convex(graph: nx.DiGraph, selected_nodes: Iterable) -> bool:
                     stack.append((neighbor, True))
 
     return True
+
+
+def is_topological_order(G: nx.DiGraph, order: Iterable) -> bool:
+    """
+    :authors: Ilia Zeller
+    """
+
+    # Create a position map: node -> index in the given order
+    pos = {node: i for i, node in enumerate(order)}
+    # Check all edges
+    return all(pos[u] < pos[v] for u, v in G.edges())
+
+
+def topological_sort(G: nx.DiGraph) -> nx.DiGraph:
+    """
+    :authors: Ilia Zeller
+    """
+
+    # Sort nodes in topological order
+    sorted_G = nx.DiGraph()
+    sorted_G.graph.update(G.graph)
+    sorted_G.add_nodes_from((n, G.nodes[n]) for n in nx.topological_sort(G))
+    sorted_G.add_edges_from(G.edges.data())
+    return sorted_G

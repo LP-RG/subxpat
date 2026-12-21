@@ -1,5 +1,20 @@
 ---------------------------------------------------------------------------------------------------
-Version: preview
+Version: 
+Date: 
+  Minor Features:
+    - Added utility to extract ports order from Verilog. (#233,#244)
+    - Implemented Verilog->Aiger->Graph loading pipeline, now with new yosys script. (#233,#244)
+  Major Changes:
+    - Added yosys-dev as an install dependency. (#233,#244)
+  Major Optimizations:
+    - Changed default loading pipeline from Verilog->Verilog->...->Graph to Verilog->Aiger->Graph; now scaling drastically better. (#233,#244)
+  Minor Optimizations:
+    - Improvements to optimisation synthesis pipeline (MetricsEstimator). (#233,#244)
+  Info:
+    - Refactored error estimation code. (#233,#244)
+    - Persisted yosys 0.9 default abc script. (#233,#244)
+---------------------------------------------------------------------------------------------------
+Version: 1.1.0
 Date: 2026-11-10
   Features:
     - Added the `cqesto-cadical`, `qfun` and `qfun-cadical` QBF solvers as alternatives to `cqesto` for `--encoding=qbf`, selected with `--qbf-solver` (which now takes the solver name or path); the assignment is now read from the line starting with `v` instead of its position in the output, so that any of them can drive the exploration. (#216)

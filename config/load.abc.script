@@ -1,0 +1,13 @@
+# this script is the default used by yosys 0.9
+
+strash;
+ifraig;
+scorr;
+dc2;
+dretime;
+retime;
+strash;
+&get -n;
+&dch -f;
+&nf;
+&put
