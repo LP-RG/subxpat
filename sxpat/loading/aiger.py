@@ -44,15 +44,13 @@ def convert_verilog_to_aiger(
         read_verilog {input_verilog_path};
 
         # prepare base netlist
-        synth -flatten -noabc;
+        synth -top top -flatten -noabc;
         opt_clean -purge;
 
-        # prepare aig nodes
-        abc -g AND,NAND,ANDNOT,ORNOT; # aig-targeted gates
-        opt_clean -purge;
-
-        # map to aiger and export
+        # map to aiger
         aigmap;
+        opt -purge;
+
         write_aiger -symbols {output_aiger_path};
     """)
 

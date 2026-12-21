@@ -208,6 +208,10 @@ The solvers only differ in how they are built and in where they print the assign
 `sxpat/solvers/QbfSolver.py` reads from the line starting with `v`; everything else, the QCIR
 encoding and the command line included, is shared.
 
+## Custom inputs
+
+Any verilog representation of a circuit can be used (both netlists and higher level). The main module must be named `top`.
+
 ## Known limitations
 
 - On macOS neither OpenSTA nor the QBF solvers have a Homebrew formula: OpenSTA is built by `make setup macos` and the solvers by `make setup all`, both into `.deps/`; Yosys comes from Homebrew and GraphViz is not needed. Apple silicon is what has been tested; Intel is untested. \
