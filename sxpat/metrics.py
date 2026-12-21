@@ -29,7 +29,7 @@ class MetricsEstimator:
 
     _YOSYS_BASE_COMMAND: ClassVar = dedent("""
         read_verilog "{verilog_path}";
-        synth -flatten;
+        synth -flatten -top top;
         opt_clean -purge;
         abc -liberty {lib_path} -script {abc_script_path};
         stat -liberty {lib_path};
@@ -48,8 +48,6 @@ class MetricsEstimator:
     """).strip()
 
     Metrics: ClassVar = NamedTuple('Metrics', [('area', float), ('power', float), ('delay', float)])
-
-    # __slots__ = ('_syn_paths', '_temporary_folder', 'cached', '__call__')
 
     def __init__(
         self,

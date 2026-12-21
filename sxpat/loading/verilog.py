@@ -13,6 +13,7 @@ from subprocess import run, PIPE, DEVNULL
 __all__ = [
     'convert_verilog_to_notand_verilog',
     'convert_verilog_to_yosys_dot',
+    'load_verilog_ports',
 ]
 
 
@@ -24,7 +25,7 @@ class convert_verilog_to_notand_verilog:
     # TODO: this is DEPRECATED, but we will probably not be using this class anymore; but if so, update this (look at .aiger).
     _YOSYS_COMMAND: ClassVar = dedent(""" 
         read_verilog {input_path};
-        synth -flatten;
+        synth -flatten -top top;
         opt;
         opt_clean -purge;
         abc -g NAND;
@@ -243,6 +244,7 @@ class convert_verilog_to_yosys_dot:
 
     _YOSYS_COMMAND: ClassVar = dedent("""
         read_verilog {input_verilog_path};
+        hierarchy -top top;
         opt;
         clean;
         show -prefix {output_dot_path} -format dot;
@@ -272,6 +274,7 @@ class load_verilog_ports:
 
     _YOSYS_COMMAND: ClassVar = dedent('''
         read_verilog {input_verilog_path};
+        hierarchy -top top;
         get_ports;
     ''')
 

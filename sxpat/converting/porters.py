@@ -419,7 +419,7 @@ class VerilogExporter(GraphExporter[IOGraph]):
 
         return '\n'.join(filter(bool, (
             f'/* model {info.model_number} */' if info.model_number >= 0 else None,
-            f'module {info.graph_name} ({", ".join((*graph.inputs_names, *graph.outputs_names))});',
+            f'module top ({", ".join((*graph.inputs_names, *graph.outputs_names))});',
             # declarations
             f'input {", ".join(graph.inputs_names)};',
             f'output {", ".join(graph.outputs_names)};',
