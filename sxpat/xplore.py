@@ -352,7 +352,7 @@ def explore_grid(specs_obj: Specifications):
             specs_obj.stats_storage.stage(verification_time=_timer_verification.total())
 
             # sort circuits and select best
-            sorted_circuits = sorted(verified_approximations, key=circuit_data_as_key)
+            sorted_circuits = sorted(verified_approximations, key=CircuitData.as_key)
             best_model_data = sorted_circuits[0]
             pprint.success(f'ErrorEval verification PASSED. ( wce = {best_model_data.error_to_origin} )')
 
@@ -655,6 +655,10 @@ class CircuitData(CircuitRelativeErrors, CircuitSynthesisData):
     def combine(cls, cd1: CircuitSynthesisData, er: CircuitRelativeErrors) -> Self:
         return cls(**dc.asdict(cd1), **dc.asdict(er))
 
+    def as_key(self) -> tuple[float, int]:
+        # best: lower area, then lower error
+        return (self.area, self.error_to_origin)
+
 
 @dc.dataclass(frozen=True, slots=True)
 class ResultCircuitsSelection:
@@ -693,7 +697,3 @@ def print_results(sel: ResultCircuitsSelection):
         ],
         tablefmt='simple_outline',
     ))
-
-
-def circuit_data_as_key(circuit_data: CircuitData) -> tuple[float, int]:
-    return (circuit_data.area, circuit_data.error_to_origin)
