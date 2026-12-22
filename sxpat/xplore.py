@@ -387,11 +387,10 @@ def explore_grid(specs_obj: Specifications):
                 next_graph = load_circuit_from_verilog(best_model_data.path, specs_obj.path.run)
                 next_hash = canonical_hash(next_graph)
                 repeated = any(
-                    seen_et == specs_obj.et and seen_hash == next_hash
-                    and graphs_equal(seen_graph, next_graph)
-                    for (seen_et, seen_hash, seen_graph) in seen_models
+                    seen_hash == next_hash and graphs_equal(seen_graph, next_graph)
+                    for (seen_hash, seen_graph) in seen_models
                 )
-                seen_models.append((specs_obj.et, next_hash, next_graph))
+                seen_models.append((next_hash, next_graph))
                 if repeated:
                     pprint.i1(f'Fixpoint reached: model already seen at et={specs_obj.et}, stopping.')
                     break
