@@ -38,7 +38,8 @@ Date: 2026-12-22
     - The generated solver and labelling scripts now run with the interpreter executing `main.py`, instead of whatever `python3` resolves to on the PATH. (#85)
     - Patched a bug when min-labelling, where no error is found (also added warning). (#213)
     - Updated `z3-solver` from 4.16.0 to 5.4.1: z3 optimises bit-vector objectives through its MaxSAT engine (`maxres`), which returned a non-optimal optimum on some circuits, so many labels of the generated circuits were wrong (most of them 0); with the fixed solver they match the true stuck-at weights. (#238)
+  Major Optimizations:
+    - Optimised the convexity constraint: one `crossed` flag per node now carries it, instead of one implication per (ancestor, descendant) pair, so the constraint is linear in the graph rather than an expansion of its transitive closure; extraction mode 55 on `adder_i640_o321` (6774 gates) goes from 629 s to 10.7 s. (#118)
   Minor Optimizations:
     - Optimised memory footprint of LiveStorage. (#213)
     - Shared one extraction implementation between subgraph extraction modes 55 and 6, each solving over only the nodes that can belong to its subgraph, which shrinks the z3 encoding. (#230)
-    - Optimised the convexity constraint: one `crossed` flag per node now carries it, instead of one implication per (ancestor, descendant) pair, so the constraint is linear in the graph rather than an expansion of its transitive closure; extraction mode 55 on `adder_i640_o321` (6774 gates) goes from 629 s to 10.7 s. (#118)
