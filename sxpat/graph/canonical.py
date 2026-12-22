@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import heapq
+import struct
 from typing import Optional
 
 
@@ -138,13 +139,27 @@ def canonical_signature(graph, order: Optional[dict[str, int]] = None) -> Signat
     return tuple(rows)
 
 
+_U64 = struct.Struct("<Q").pack
+
+
+def _digest_signature(signature: Signature) -> str:
+    hasher = hashlib.blake2b()
+    hasher.update(_U64(len(signature)))
+    for (rank, kind, preds_ranks) in signature:
+        hasher.update(b'\xff'.join((
+            _U64(rank),
+            _U64(len(kind)),
+            kind.encode("utf-8"),
+            _U64(n := len(preds_ranks)),
+            struct.pack("<%dq" % n, *preds_ranks) if n else b''
+        )))
+    return hasher.hexdigest()
+
+
 def canonical_hash(graph, order: Optional[dict[str, int]] = None) -> str:
     """Stable digest of `canonical_signature`: equal hashes mean isomorphic circuits."""
     signature = canonical_signature(graph, order)
-    payload = '\n'.join(f'{rank}\t{kind}\t{",".join(str(p) for p in preds)}'
-                        for (rank, kind, preds) in signature)
-    # TODO: we have to reason about hashing the signature, if it is needed, and its costs (depending on the number of comparisons, it may be better to just compare the signature directly)
-    return hashlib.sha256(payload.encode()).hexdigest()
+    return _digest_signature(signature)
 
 
 def graphs_equal(graph_a, graph_b) -> bool:
