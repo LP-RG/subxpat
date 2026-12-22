@@ -139,6 +139,7 @@ def canonical_signature(graph, order: Optional[dict[str, int]] = None) -> Signat
     return tuple(rows)
 
 
+_I64 = struct.Struct("<q").pack
 _U64 = struct.Struct("<Q").pack
 
 
@@ -147,7 +148,7 @@ def _digest_signature(signature: Signature) -> str:
     hasher.update(_U64(len(signature)))
     for (rank, kind, preds_ranks) in signature:
         hasher.update(b'\xff'.join((
-            _U64(rank),
+            _I64(rank),
             _U64(len(kind)),
             kind.encode("utf-8"),
             _U64(n := len(preds_ranks)),
