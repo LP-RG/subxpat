@@ -385,6 +385,7 @@ def explore_grid(specs_obj: Specifications):
             # threshold; the hash is canonical, and the equality is re-checked on a hit
             if specs_obj.error_partitioning == ErrorPartitioningType.FIXPOINT:
                 next_graph = load_circuit_from_verilog(best_model_data.path, specs_obj.path.run)
+                # TODO: here we have duplicated work; the canonical_signature function (called from canonical_hash) gets called multiple times for the same graph
                 next_hash = canonical_hash(next_graph)
                 repeated = any(
                     seen_hash == next_hash and graphs_equal(seen_graph, next_graph)

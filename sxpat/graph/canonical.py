@@ -24,14 +24,16 @@ from __future__ import annotations
 
 import hashlib
 import heapq
-from typing import Dict, List, Optional, Tuple
+from typing import Optional
+
 
 __all__ = ['canonical_order', 'canonical_signature', 'canonical_hash', 'graphs_equal']
+
 
 #: pseudo-ranks for the boolean constants: fixed, and below every real rank
 _CONSTANT_RANK = {False: -1, True: -2}
 
-Signature = Tuple[Tuple[int, str, Tuple[int, ...]], ...]
+type Signature = tuple[tuple[int, str, tuple[int, ...]], ...]
 
 
 def _type_name(node) -> str:
@@ -51,17 +53,17 @@ def _constant_rank(node) -> int:
         return _CONSTANT_RANK[False]
 
 
-def _predecessor_names(node) -> Tuple[str, ...]:
+def _predecessor_names(node) -> tuple[str, ...]:
     """The node's inputs in operand order (works for Operation, Identity and leaf nodes)."""
     operands = getattr(node, 'operands', None)
     return tuple(operands) if operands is not None else ()
 
 
-def canonical_order(graph) -> Dict[str, int]:
+def canonical_order(graph) -> dict[str, int]:
     """Rank of every node in the canonical order (inputs 0..k-1, then greedy smallest key)."""
     nodes = {node.name: node for node in graph.nodes}
-    ranks: Dict[str, int] = {}
-    virtual: Dict[str, int] = {}
+    ranks: dict[str, int] = {}
+    virtual: dict[str, int] = {}
     next_rank = 0
 
     for name in graph.inputs_names:
@@ -74,9 +76,9 @@ def canonical_order(graph) -> Dict[str, int]:
             virtual[name] = _constant_rank(node)
 
     # unresolved predecessor counter + reverse edges, so a placement only touches its consumers
-    pending: Dict[str, Tuple[str, ...]] = {}
-    unresolved: Dict[str, int] = {}
-    dependents: Dict[str, List[str]] = {}
+    pending: dict[str, tuple[str, ...]] = {}
+    unresolved: dict[str, int] = {}
+    dependents: dict[str, list[str]] = {}
     for (name, node) in nodes.items():
         if name in ranks or name in virtual:
             continue
@@ -87,11 +89,11 @@ def canonical_order(graph) -> Dict[str, int]:
             if p not in virtual:
                 dependents.setdefault(p, []).append(name)
 
-    def key_of(name: str) -> Tuple[str, Tuple[int, ...]]:
+    def key_of(name: str) -> tuple[str, tuple[int, ...]]:
         resolved = tuple(sorted(ranks[p] if p in ranks else virtual[p] for p in pending[name]))
         return (_type_name(nodes[name]), resolved)
 
-    ready: List[Tuple[Tuple[str, Tuple[int, ...]], str]] = [
+    ready: list[tuple[tuple[str, tuple[int, ...]], str]] = [
         (key_of(name), name) for (name, count) in unresolved.items() if count == 0
     ]
     heapq.heapify(ready)
@@ -120,11 +122,11 @@ def canonical_order(graph) -> Dict[str, int]:
     return ranks
 
 
-def canonical_signature(graph, order: Optional[Dict[str, int]] = None) -> Signature:
+def canonical_signature(graph, order: Optional[dict[str, int]] = None) -> Signature:
     """Complete structural invariant: the ranked (type, predecessor ranks) sequence."""
     ranks = canonical_order(graph) if order is None else order
     nodes = {node.name: node for node in graph.nodes}
-    rows: List[Tuple[int, str, Tuple[int, ...]]] = []
+    rows: list[tuple[int, str, tuple[int, ...]]] = []
     for (name, rank) in sorted(ranks.items(), key=lambda item: item[1]):
         node = nodes[name]
         preds = tuple(sorted(ranks[p] for p in _predecessor_names(node) if p in ranks))
@@ -136,14 +138,16 @@ def canonical_signature(graph, order: Optional[Dict[str, int]] = None) -> Signat
     return tuple(rows)
 
 
-def canonical_hash(graph, order: Optional[Dict[str, int]] = None) -> str:
+def canonical_hash(graph, order: Optional[dict[str, int]] = None) -> str:
     """Stable digest of `canonical_signature`: equal hashes mean isomorphic circuits."""
     signature = canonical_signature(graph, order)
     payload = '\n'.join(f'{rank}\t{kind}\t{",".join(str(p) for p in preds)}'
                         for (rank, kind, preds) in signature)
+    # TODO: we have to reason about hashing the signature, if it is needed, and its costs (depending on the number of comparisons, it may be better to just compare the signature directly)
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
 def graphs_equal(graph_a, graph_b) -> bool:
     """Exact structural equality. O(N) once each canonical order is known (O(N log N) otherwise)."""
+    # TODO: this docstring is false
     return canonical_signature(graph_a) == canonical_signature(graph_b)
