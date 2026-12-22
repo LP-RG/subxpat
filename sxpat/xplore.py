@@ -5,16 +5,20 @@ import dataclasses as dc
 import itertools
 import functools as ft
 import networkx as nx
-import os
 
 from sxpat.graph.graph import PGraph, SGraph, IOGraph
 from sxpat.graph.node import Extras, Node
 from sxpat.error_iter import ErrorIterator
 from sxpat.conf_explorer import ConfigurationExploration
 from sxpat.newag import load_circuit_from_verilog
+from sxpat.graph.canonical import canonical_hash, graphs_equal
 from sxpat.converting.legacy import iograph_to_sgraph, iograph_with_weights
+from sxpat.definitions.distances import *
+from sxpat.subgraph_extractions.legacy import *
 
-from sxpat.specifications import Specifications, TemplateType, ErrorPartitioningType, SlashType
+from sxpat.specifications import (
+    Specifications, TemplateType, ErrorPartitioningType, SlashType, LabelingType, LabelingRelativeTo,
+)
 
 from sxpat.constants.misc import UNKNOWN, SAT
 
@@ -27,12 +31,10 @@ from sxpat.utils.print import pprint
 from sxpat.metrics import MetricsEstimator
 
 from sxpat.definitions.templates import get_specialized as get_templater
-from sxpat.definitions.distances import *
 
 from sxpat.definitions.questions import exists_parameters
 from sxpat.definitions.questions.max_distance_evaluation import MaxDistanceEvaluation
 
-from sxpat.subgraph_extractions.legacy import *
 from sxpat.subgraph_extractions.manual import extract
 
 from sxpat.solvers import get_specialized as get_solver
@@ -41,8 +43,7 @@ from sxpat.solvers import Z3DirectBitVecSolver
 from sxpat.converting import set_bool_constants, prevent_assignment
 from sxpat.converting import VerilogExporter
 
-from sxpat.labelling.labelling import Labelling
-
+from sxpat.labelling.api import label_graph
 from sxpat.slash_inputs import remove_inputs
 
 
@@ -99,6 +100,8 @@ def explore_grid(specs_obj: Specifications):
         # print the slashed circuit metrics in the same format as the iterations
         print_current_model([slash_circuit_data], origin_circuit_data=exact_circuit_metrics)
 
+    # fixpoint cycle detection: canonical hash of every model produced at a given et
+    seen_models = []
     #
     for (
         specs_obj.iteration,
@@ -107,23 +110,26 @@ def explore_grid(specs_obj: Specifications):
     ) in zip(
         itertools.count(1),  # iteration id
         erriter,  # error threshold for the iteration
-        while_predicate(lambda: obtained_wce_exact < specs_obj.max_error),  # normal continuation
+        # fixpoint partitioning has no error ladder to walk: the loop runs until an extraction
+        # reproduces the previous circuit, so the `max_error` stop would end it far too early
+        while_predicate(lambda: specs_obj.error_partitioning == ErrorPartitioningType.FIXPOINT
+                        or obtained_wce_exact < specs_obj.max_error),  # normal continuation
     ):
         # circuit-slash pass
         if specs_obj.slash is SlashType.SLASH_SUBGRAPH:
             # first iteration: apply slash
             if specs_obj.iteration == 1:
                 # store relevant specifications values
-                preserved_slash_state = (specs_obj.min_labeling, specs_obj.extraction_mode)
+                preserved_slash_state = (specs_obj.labeling, specs_obj.extraction_mode)
 
                 # update specifications
-                specs_obj.min_labeling = False
+                specs_obj.labeling = LabelingType.MAX
                 specs_obj.extraction_mode = 100
                 specs_obj.et = specs_obj.error_for_slash
 
             # second iteration: restore state
             elif specs_obj.iteration == 2:
-                (specs_obj.min_labeling, specs_obj.extraction_mode) = preserved_slash_state
+                (specs_obj.labeling, specs_obj.extraction_mode) = preserved_slash_state
 
             # skip all iterations implicitly achieved through the slash to kill step
             if specs_obj.iteration > 1 and specs_obj.et < specs_obj.error_for_slash:
@@ -155,9 +161,10 @@ def explore_grid(specs_obj: Specifications):
             print('started labelling')
 
             with Timer2.default() as _timer:
-                weights = label_graph(current_graph, specs_obj)
+                weights = label_graph(exact_graph, current_graph, specs_obj)
                 for (i, n) in enumerate(current_graph.outputs_names):
-                    weights[n] = 2 ** i
+                    # previous-relative: 2**i by construction; origin-relative: the labelled value
+                    weights[n] = (specs_obj.outputs_weights or {}).get(n, 2 ** i)
                 current_graph = iograph_with_weights(current_graph, weights)
 
             # logging
@@ -195,7 +202,24 @@ def explore_grid(specs_obj: Specifications):
             # logging
             pprint.warning(f'No subgraph available.')
             specs_obj.stats_storage.commit()
+            # with `et` pinned there is nothing left to partition: no subgraph means no further
+            # approximation is possible, so stop instead of re-asking the same question (measured:
+            # 198 empty iterations before the iterator's safety cap)
+            if specs_obj.error_partitioning == ErrorPartitioningType.FIXPOINT:
+                pprint.warning('Fixpoint partitioning: nothing left to approximate.')
+                break
             continue
+
+        # fixpoint partitioning: `et` never moves, so an extraction that reproduces the previous
+        # circuit is the end of the run (not a skipped iteration)
+        if (
+            specs_obj.error_partitioning == ErrorPartitioningType.FIXPOINT
+            and len(previous_graphs) >= 2
+            and are_circuits_equal(previous_graphs[-2], previous_graphs[-1])
+        ):
+            pprint.warning('The subgraph is equal to the previous one: fixpoint reached.')
+            specs_obj.stats_storage.commit()
+            break
 
         # guard: skip if the subraph is equal to the previous one
         # note:  does not apply for extraction mode 6 and 0
@@ -357,6 +381,21 @@ def explore_grid(specs_obj: Specifications):
             # store all circuits
             all_generated_circuits_data.extend(sorted_circuits)
 
+            # fixpoint: stop once this exact model has already been produced at this error
+            # threshold; the hash is canonical, and the equality is re-checked on a hit
+            if specs_obj.error_partitioning == ErrorPartitioningType.FIXPOINT:
+                next_graph = load_circuit_from_verilog(best_model_data.path, specs_obj.path.run)
+                # TODO: here we have duplicated work; the canonical_signature function (called from canonical_hash) gets called multiple times for the same graph
+                next_hash = canonical_hash(next_graph)
+                repeated = any(
+                    seen_hash == next_hash and graphs_equal(seen_graph, next_graph)
+                    for (seen_hash, seen_graph) in seen_models
+                )
+                seen_models.append((next_hash, next_graph))
+                if repeated:
+                    pprint.i1(f'Fixpoint reached: model already seen at et={specs_obj.et}, stopping.')
+                    break
+
             # prepare for next iteration
             specs_obj.current_benchmark = best_model_data.path
             obtained_wce_exact: int = best_model_data.error_to_origin
@@ -388,6 +427,9 @@ def explore_grid(specs_obj: Specifications):
         else:
             # prepare for next iteration
             erriter.give_feedback(error_to_previous=0)
+            if specs_obj.error_partitioning == ErrorPartitioningType.FIXPOINT:
+                pprint.i1('Fixpoint partitioning: the exploration found no approximation, stopping.')
+                break
 
         # debug
         if specs_obj.debug: specs_obj.stats_storage.flush()
@@ -575,6 +617,8 @@ def error_iterator_factory(
                 return _ei.DescendingEI(specs.max_error)
             case ErrorPartitioningType.SMART_DESCENDING:
                 return _ei.SmartDescendingEI(specs.max_error)
+            case ErrorPartitioningType.FIXPOINT:
+                return _ei.FixpointEI(specs.max_error)
             case _:
                 return None
     else:
@@ -595,27 +639,6 @@ def configuration_explorer_factory(
             return _cf.Shared_Exploration(specs.max_pit, subgraph_outputs_count)
         case _:
             return None
-
-
-def label_graph(circuit: IOGraph, specs_obj: Specifications) -> dict[str, int]:
-    """This function adds the labels inplace to the given graph"""
-
-    reference: IOGraph = circuit
-    to_be_labelled: IOGraph = circuit
-
-    #
-    labeller = Labelling(
-        reference, to_be_labelled,
-        specs_obj,
-        minimise=specs_obj.min_labeling,
-        use_functions=True,
-    )
-    weights = labeller.label_graph(
-        partial_cutoff=specs_obj.et if specs_obj.partial_labeling else -1,
-        parallelism=int(specs_obj.parallel) * (os.cpu_count() or 1)
-    )
-
-    return weights
 
 
 def are_circuits_equal(g1: SGraph, g2: SGraph) -> bool:
